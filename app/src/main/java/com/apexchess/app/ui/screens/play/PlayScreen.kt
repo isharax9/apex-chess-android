@@ -66,7 +66,9 @@ import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.domain.coach.HintLevel
+import com.apexchess.app.ui.audio.CoachVoiceOption
 import com.apexchess.app.ui.components.ApexBrandMark
+import com.apexchess.app.ui.components.BotPortraitAvatar
 import com.apexchess.app.ui.components.ChessBoardCanvas
 import com.apexchess.app.ui.components.CoachActionBar
 import com.apexchess.app.ui.components.CoachAvatarIllustration
@@ -78,6 +80,7 @@ import com.apexchess.app.ui.components.GameOverModal
 import com.apexchess.app.ui.components.HorizontalEvalBar
 import com.apexchess.app.ui.components.NewGameBottomSheet
 import com.apexchess.app.ui.components.PlayerStrip
+import com.apexchess.app.ui.components.UserAvatarView
 import com.apexchess.app.ui.components.VerticalEvalBar
 import com.apexchess.app.ui.theme.ApexColors
 import com.apexchess.app.ui.theme.ApexTextStyles
@@ -91,6 +94,10 @@ import com.apexchess.app.ui.theme.ApexTextStyles
 fun PlayScreen(
     uiState: PlayUiState,
     settings: AppSettings,
+    userAvatarPath: String = "",
+    userInitials: String = "ME",
+    availableVoices: List<CoachVoiceOption> = emptyList(),
+    onTestVoice: (voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _ -> },
     onMove: (ChessMove) -> Unit,
     onHint: () -> Unit,
     onTakeBack: () -> Unit,
@@ -311,6 +318,7 @@ fun PlayScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 if (!isCoachMode) {
+                    val topActive = !uiState.outcome.isOver && uiState.liveBoard.sideToMove == topColor
                     PlayerStrip(
                         name = playerNameForColor(uiState, topColor),
                         avatarInitials = avatarInitialsForColor(uiState, topColor),
@@ -322,8 +330,18 @@ fun PlayScreen(
                         clockMs = if (uiState.timeControl != TimeControl.UNLIMITED) {
                             if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs
                         } else null,
-                        isActiveTurn = !uiState.outcome.isOver && uiState.liveBoard.sideToMove == topColor,
-                        isThinking = uiState.isBotThinking && uiState.liveBoard.sideToMove == topColor
+                        isActiveTurn = topActive,
+                        isThinking = uiState.isBotThinking && uiState.liveBoard.sideToMove == topColor,
+                        avatarContent = if (uiState.mode != PlayMode.OTB) {
+                            {
+                                val ring = if (topActive) ApexColors.EmeraldPrimary else Color.White.copy(alpha = 0.25f)
+                                if (topColor == uiState.playerColor) {
+                                    UserAvatarView(userAvatarPath, userInitials, size = 36.dp, cornerRadius = 9.dp, borderColor = ring)
+                                } else {
+                                    BotPortraitAvatar(uiState.bot.id, size = 36.dp, cornerRadius = 9.dp, borderColor = ring)
+                                }
+                            }
+                        } else null
                     )
                 }
 
@@ -367,6 +385,7 @@ fun PlayScreen(
                 }
 
                 // Bottom Player Strip (User)
+                val bottomActive = !uiState.outcome.isOver && uiState.liveBoard.sideToMove == bottomColor
                 PlayerStrip(
                     name = playerNameForColor(uiState, bottomColor),
                     avatarInitials = avatarInitialsForColor(uiState, bottomColor),
@@ -378,8 +397,18 @@ fun PlayScreen(
                     clockMs = if (uiState.timeControl != TimeControl.UNLIMITED) {
                         if (bottomColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs
                     } else null,
-                    isActiveTurn = !uiState.outcome.isOver && uiState.liveBoard.sideToMove == bottomColor,
-                    isThinking = uiState.isBotThinking && uiState.liveBoard.sideToMove == bottomColor
+                    isActiveTurn = bottomActive,
+                    isThinking = uiState.isBotThinking && uiState.liveBoard.sideToMove == bottomColor,
+                    avatarContent = if (uiState.mode != PlayMode.OTB) {
+                        {
+                            val ring = if (bottomActive) ApexColors.EmeraldPrimary else Color.White.copy(alpha = 0.25f)
+                            if (bottomColor == uiState.playerColor) {
+                                UserAvatarView(userAvatarPath, userInitials, size = 36.dp, cornerRadius = 9.dp, borderColor = ring)
+                            } else {
+                                BotPortraitAvatar(uiState.bot.id, size = 36.dp, cornerRadius = 9.dp, borderColor = ring)
+                            }
+                        }
+                    } else null
                 )
 
                 // Compact Single-Row Horizontal SAN Move Strip
@@ -444,10 +473,12 @@ fun PlayScreen(
         }
     }
 
-    // 6-Toggle Live Coach Settings Sheet
+    // 6-Toggle Live Coach Settings Sheet with Coach Voice customization
     if (showCoachSettingsSheet) {
         CoachSettingsBottomSheet(
             settings = settings,
+            availableVoices = availableVoices,
+            onTestVoice = onTestVoice,
             onSave = onUpdateSettings,
             onDismiss = { showCoachSettingsSheet = false }
         )

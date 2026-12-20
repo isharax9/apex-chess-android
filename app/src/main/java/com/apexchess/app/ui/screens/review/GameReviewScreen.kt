@@ -75,12 +75,14 @@ import com.apexchess.app.domain.review.MoveClassification
 import com.apexchess.app.domain.review.ReviewSpeed
 import com.apexchess.app.ui.components.AdvantageEvalGraph
 import com.apexchess.app.ui.components.ApexBrandMark
+import com.apexchess.app.ui.components.BotPortraitAvatar
 import com.apexchess.app.ui.components.ChessBoardCanvas
 import com.apexchess.app.ui.components.CoachAvatarIllustration
 import com.apexchess.app.ui.components.CompactMoveStrip
 import com.apexchess.app.ui.components.DepthCard
 import com.apexchess.app.ui.components.Tactile3DButton
 import com.apexchess.app.ui.components.TactileSecondaryButton
+import com.apexchess.app.ui.components.UserAvatarView
 import com.apexchess.app.ui.components.VerticalEvalBar
 import com.apexchess.app.ui.theme.ApexColors
 import com.apexchess.app.ui.theme.ApexTextStyles
@@ -92,6 +94,8 @@ private enum class ReviewStage { SUMMARY, WALKTHROUGH }
 fun GameReviewScreen(
     uiState: GameReviewUiState,
     settings: AppSettings,
+    userAvatarPath: String = "",
+    userInitials: String = "ME",
     onSelectPly: (Int) -> Unit,
     onNextKeyMoment: () -> Unit,
     onToggleAutoPlay: () -> Unit,
@@ -244,6 +248,8 @@ fun GameReviewScreen(
                         uiState = uiState,
                         report = report,
                         skills = skills,
+                        userAvatarPath = userAvatarPath,
+                        userInitials = userInitials,
                         onSelectPlyJumpToWalkthrough = { ply ->
                             onSelectPly(ply)
                             stage = ReviewStage.WALKTHROUGH
@@ -355,6 +361,8 @@ private fun SummaryReportStage(
     uiState: GameReviewUiState,
     report: GameReviewReport,
     skills: GameSkillsSummary?,
+    userAvatarPath: String,
+    userInitials: String,
     onSelectPlyJumpToWalkthrough: (Int) -> Unit,
     onStartWalkthrough: () -> Unit,
     onStartRetryDrill: () -> Unit,
@@ -362,6 +370,9 @@ private fun SummaryReportStage(
 ) {
     val whiteName = uiState.game?.whiteName ?: "White"
     val blackName = uiState.game?.blackName ?: "Black"
+    val playerIsBlack = uiState.game?.playerColor == "BLACK"
+    val gameBotId = uiState.game?.botId
+    val isCoachGame = uiState.game?.mode == "COACH"
     val playerAcc = if (uiState.focusColor == PieceColor.WHITE) report.whiteAccuracy else report.blackAccuracy
     val summaryQuote = when {
         playerAcc >= 92.0 -> "Outstanding precision! You controlled the key moments and converted cleanly."
@@ -430,15 +441,31 @@ private fun SummaryReportStage(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(whiteName, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFE7E6E2))
-                            .border(2.dp, ApexColors.EmeraldPrimary, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ApexBrandMark(modifier = Modifier.size(34.dp))
+                    if (!playerIsBlack) {
+                        UserAvatarView(
+                            avatarPath = userAvatarPath,
+                            initials = userInitials,
+                            size = 56.dp,
+                            cornerRadius = 13.dp,
+                            borderColor = ApexColors.EmeraldPrimary
+                        )
+                    } else if (!gameBotId.isNullOrBlank() && !isCoachGame) {
+                        BotPortraitAvatar(
+                            botId = gameBotId,
+                            size = 56.dp,
+                            cornerRadius = 13.dp
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFE7E6E2))
+                                .border(2.dp, ApexColors.EmeraldPrimary, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ApexBrandMark(modifier = Modifier.size(34.dp))
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -464,15 +491,31 @@ private fun SummaryReportStage(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(blackName, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF33302C))
-                            .border(1.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CoachAvatarIllustration(size = 46.dp)
+                    if (playerIsBlack) {
+                        UserAvatarView(
+                            avatarPath = userAvatarPath,
+                            initials = userInitials,
+                            size = 56.dp,
+                            cornerRadius = 13.dp,
+                            borderColor = ApexColors.EmeraldPrimary
+                        )
+                    } else if (!gameBotId.isNullOrBlank() && !isCoachGame) {
+                        BotPortraitAvatar(
+                            botId = gameBotId,
+                            size = 56.dp,
+                            cornerRadius = 13.dp
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF33302C))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CoachAvatarIllustration(size = 46.dp)
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),

@@ -45,6 +45,7 @@ import com.apexchess.app.ui.components.CoachAvatarIllustration
 import com.apexchess.app.ui.components.DepthCard
 import com.apexchess.app.ui.components.LiquidGlassTopBar
 import com.apexchess.app.ui.components.PlayBotMascotIllustration
+import com.apexchess.app.ui.components.UserAvatarView
 import com.apexchess.app.ui.theme.ApexColors
 
 /**
@@ -54,12 +55,14 @@ import com.apexchess.app.ui.theme.ApexColors
 @Composable
 fun MoreScreen(
     profile: UserProfileEntity,
+    avatarPath: String = "",
     unlockedAwardsCount: Int,
     onOpenProfile: () -> Unit,
     onOpenBots: () -> Unit,
     onStartCoach: () -> Unit,
     onOpenAnalysis: () -> Unit,
     onStartPassAndPlay: () -> Unit,
+    onOpenBoardAppearance: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -99,21 +102,12 @@ fun MoreScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(Brush.verticalGradient(listOf(Color(0xFF91C752), Color(0xFF5A882A))))
-                                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = profile.avatarInitials,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
+                        UserAvatarView(
+                            avatarPath = avatarPath,
+                            initials = profile.avatarInitials,
+                            size = 48.dp,
+                            cornerRadius = 12.dp
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(profile.displayName, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             Text(
@@ -168,11 +162,11 @@ fun MoreScreen(
                             AwardMedalIllustration(accentColor = ApexColors.GoldAccent, unlocked = true, size = 32.dp)
                         }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
-                        MoreMenuRow("Board Themes & Notation", "Green, Slate, Walnut, Figurine SAN", onOpenSettings) {
+                        MoreMenuRow("Board Themes & Notation", "Live preview, palettes & Figurine SAN", onOpenBoardAppearance) {
                             Icon(Icons.Rounded.Palette, null, tint = ApexColors.EmeraldPrimary, modifier = Modifier.size(26.dp))
                         }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
-                        MoreMenuRow("Apex AI & App Settings", "${profile.displayName} · 4 AI profiles & preferences", onOpenSettings) {
+                        MoreMenuRow("Apex AI & App Settings", "AI profiles, Coach Voice & sound", onOpenSettings) {
                             Icon(Icons.Rounded.Settings, null, tint = ApexColors.TextSecondary, modifier = Modifier.size(26.dp))
                         }
                     }

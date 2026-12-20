@@ -53,6 +53,7 @@ fun PlayerStrip(
     clockMs: Long?,
     isActiveTurn: Boolean,
     isThinking: Boolean,
+    avatarContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -69,24 +70,28 @@ fun PlayerStrip(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(avatarAccent.copy(alpha = 0.20f))
-                    .border(
-                        width = if (isActiveTurn) 1.5.dp else 1.dp,
-                        color = if (isActiveTurn) ApexColors.EmeraldPrimary else ApexColors.Border,
-                        shape = RoundedCornerShape(8.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = avatarInitials,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = avatarAccent,
-                    fontWeight = FontWeight.ExtraBold
-                )
+            if (avatarContent != null) {
+                avatarContent()
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(avatarAccent.copy(alpha = 0.20f))
+                        .border(
+                            width = if (isActiveTurn) 1.5.dp else 1.dp,
+                            color = if (isActiveTurn) ApexColors.EmeraldPrimary else ApexColors.Border,
+                            shape = RoundedCornerShape(8.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = avatarInitials,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = avatarAccent,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {

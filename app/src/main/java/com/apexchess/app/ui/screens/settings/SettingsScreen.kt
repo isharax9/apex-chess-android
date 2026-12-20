@@ -1,7 +1,6 @@
 package com.apexchess.app.ui.screens.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,18 +22,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,16 +58,24 @@ import androidx.compose.ui.window.Dialog
 import com.apexchess.app.BuildConfig
 import com.apexchess.app.data.preferences.ApexAiProfile
 import com.apexchess.app.data.preferences.AppSettings
-import com.apexchess.app.data.preferences.BoardPalette
+import com.apexchess.app.ui.audio.CoachVoiceOption
+import com.apexchess.app.ui.components.CoachVoiceControls
 import com.apexchess.app.ui.components.DepthCard
 import com.apexchess.app.ui.components.LiquidGlassTopBar
 import com.apexchess.app.ui.components.Tactile3DButton
 import com.apexchess.app.ui.theme.ApexColors
 
+/**
+ * Apex AI Engine, Coach Voice Customization, Audio/Haptics, and App Settings.
+ * Board Themes, Coordinates, and Figurine Notation live on the dedicated BoardAppearanceScreen.
+ */
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     engineVersion: String,
+    availableVoices: List<CoachVoiceOption> = emptyList(),
+    onTestVoice: (voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _ -> },
+    onOpenBoardAppearance: () -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onBack: () -> Unit = {}
 ) {
@@ -156,73 +168,91 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Board Theme Palette Selector
+            // 2. Coach Voice Customization
             item {
-                SectionCard(title = "Board Theme") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                DepthCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    accentGlow = ApexColors.SkyGreat
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        for (palette in BoardPalette.entries) {
-                            val selected = settings.boardPalette == palette
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) ApexColors.EmeraldPrimary.copy(alpha = 0.16f) else Color(0xFF211F1D))
-                                    .border(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) ApexColors.EmeraldPrimary else Color.White.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { onUpdateSettings { it.copy(boardPalette = palette) } }
-                                    .padding(8.dp)
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ApexColors.SkyGreat.copy(alpha = 0.20f)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Column(modifier = Modifier.clip(RoundedCornerShape(6.dp))) {
-                                    Row {
-                                        Box(Modifier.size(18.dp).background(Color(palette.lightSquareHex)))
-                                        Box(Modifier.size(18.dp).background(Color(palette.darkSquareHex)))
-                                    }
-                                    Row {
-                                        Box(Modifier.size(18.dp).background(Color(palette.darkSquareHex)))
-                                        Box(Modifier.size(18.dp).background(Color(palette.lightSquareHex)))
-                                    }
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.RecordVoiceOver,
+                                    contentDescription = null,
+                                    tint = ApexColors.SkyGreat,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = palette.displayName.substringAfter(' '),
+                                    text = "Coach Voice",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "Customize spoken coaching style, speed & pitch",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
+                                    color = ApexColors.TextSecondary
                                 )
                             }
                         }
+
+                        ToggleRow("Spoken Coach Commentary", settings.coachVoiceEnabled) { v ->
+                            onUpdateSettings { it.copy(coachVoiceEnabled = v) }
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+
+                        CoachVoiceControls(
+                            selectedPreset = settings.coachVoicePreset,
+                            selectedVoiceName = settings.coachVoiceName,
+                            speechRate = settings.coachVoiceRate,
+                            speechPitch = settings.coachVoicePitch,
+                            availableVoices = availableVoices,
+                            onSelectPreset = { preset ->
+                                onUpdateSettings { it.withVoicePreset(preset) }
+                            },
+                            onSelectVoiceName = { voiceId ->
+                                onUpdateSettings { it.copy(coachVoiceName = voiceId) }
+                            },
+                            onRateChange = { rate ->
+                                onUpdateSettings { it.copy(coachVoiceRate = rate) }
+                            },
+                            onPitchChange = { pitch ->
+                                onUpdateSettings { it.copy(coachVoicePitch = pitch) }
+                            },
+                            onTestVoice = {
+                                onTestVoice(
+                                    settings.coachVoiceName,
+                                    settings.coachVoiceRate,
+                                    settings.coachVoicePitch
+                                )
+                            }
+                        )
                     }
                 }
             }
 
-            // 3. Gameplay Preferences
+            // 3. Audio & Haptic Feedback
             item {
-                SectionCard(title = "Gameplay & Board") {
-                    ToggleRow("Show Coordinates (a-h, 1-8)", settings.showCoordinates) { v ->
-                        onUpdateSettings { it.copy(showCoordinates = v) }
-                    }
-                    ToggleRow("Show Legal Move Hints", settings.showLegalMoves) { v ->
-                        onUpdateSettings { it.copy(showLegalMoves = v) }
-                    }
-                    ToggleRow("Always Auto-Promote to Queen", settings.autoQueen) { v ->
-                        onUpdateSettings { it.copy(autoQueen = v) }
-                    }
-                    ToggleRow("Show Eval Bar in Standard Bot Games", settings.showEvalBarInBotGames) { v ->
-                        onUpdateSettings { it.copy(showEvalBarInBotGames = v) }
-                    }
-                    ToggleRow("Figurine Move Notation (♘f3, ♕d8#)", settings.useFigurineNotation) { v ->
-                        onUpdateSettings { it.copy(useFigurineNotation = v) }
-                    }
-                    ToggleRow("Subtle Piece Motion Trails", settings.showMoveTrails) { v ->
-                        onUpdateSettings { it.copy(showMoveTrails = v) }
-                    }
-                    ToggleRow("Sound Effects", settings.soundEnabled) { v ->
+                SectionCard(title = "Audio & Tactile Feedback") {
+                    ToggleRow("Chess Sound Effects", settings.soundEnabled) { v ->
                         onUpdateSettings { it.copy(soundEnabled = v) }
                     }
                     ToggleRow("Haptic Feedback", settings.hapticsEnabled) { v ->
@@ -231,14 +261,50 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. About & Open-Source Attribution
+            // 4. Quick Link to Board Appearance (clean separation from Engine/App Settings)
+            item {
+                DepthCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 15.dp,
+                    onClick = onOpenBoardAppearance
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ApexColors.EmeraldPrimary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Palette, null, tint = ApexColors.EmeraldPrimary, modifier = Modifier.size(21.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Board Themes & Notation", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "${settings.boardPalette.displayName} · ${if (settings.useFigurineNotation) "Figurine SAN" else "Classic SAN"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ApexColors.TextSecondary
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ApexColors.TextMuted)
+                    }
+                }
+            }
+
+            // 5. About & Open-Source Attribution
             item {
                 SectionCard(title = "About Apex Chess") {
                     Text("Apex Chess v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
                     Text("Active Profile: ${settings.aiProfile.title} (${settings.aiProfile.strengthLabel})", style = MaterialTheme.typography.labelSmall, color = ApexColors.EmeraldPrimary)
                     Text("Neural Network: ${BuildConfig.STOCKFISH_NNUE_NAME}", style = MaterialTheme.typography.labelSmall, color = ApexColors.TextSecondary)
                     Text(
-                        text = "All games, opponents, puzzles, coaching, and reviews run 100% offline on your device. Local engine core licensed under GNU GPLv3.",
+                        text = "All games, opponents, puzzles, coaching, voice feedback, and reviews run 100% offline on your device. Local engine core licensed under GNU GPLv3.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = ApexColors.TextMuted
                     )
@@ -255,7 +321,7 @@ fun SettingsScreen(
                 IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
                 }
-                Text("Settings", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                Text("Apex AI & Settings", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -550,6 +616,15 @@ private fun ToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = ApexColors.EmeraldPrimary,
+                uncheckedThumbColor = Color(0xFFB5B2AC),
+                uncheckedTrackColor = Color(0xFF3E3B37)
+            )
+        )
     }
 }

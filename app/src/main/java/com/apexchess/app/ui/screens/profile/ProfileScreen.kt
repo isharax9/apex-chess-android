@@ -1,5 +1,9 @@
 package com.apexchess.app.ui.screens.profile
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +69,7 @@ import com.apexchess.app.ui.components.PuzzleRankEmblemIllustration
 import com.apexchess.app.ui.components.RatingDetailBottomSheet
 import com.apexchess.app.ui.components.StreakFlameIllustration
 import com.apexchess.app.ui.components.Tactile3DButton
+import com.apexchess.app.ui.components.UserAvatarView
 import com.apexchess.app.ui.screens.home.GameHistoryRow
 import com.apexchess.app.ui.screens.home.RatingMiniCard
 import com.apexchess.app.ui.theme.ApexColors
@@ -74,18 +81,34 @@ import java.util.Locale
 @Composable
 fun ProfileScreen(
     profile: UserProfileEntity,
+    avatarPath: String = "",
     unlockedAwardIds: Set<String>,
     allGames: List<GameEntity>,
     recentGames: List<GameEntity>,
     onUpdateDisplayName: (String) -> Unit,
+    onAvatarSelected: (Uri) -> Unit = {},
+    onRemoveAvatar: () -> Unit = {},
     onPlayRatingCategory: (RatingCategory) -> Unit,
     onReviewGame: (Long) -> Unit,
     onViewAllGames: () -> Unit,
     onBack: () -> Unit
 ) {
     var showEditNameDialog by remember { mutableStateOf(false) }
+    var showAvatarOptionsDialog by remember { mutableStateOf(false) }
     var inspectingRating by remember { mutableStateOf<RatingCategory?>(null) }
     var inspectingAward by remember { mutableStateOf<AwardDefinition?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onAvatarSelected(uri)
+    }
+
+    fun launchPhotoPicker() {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
 
     val puzzleRank = remember(profile.puzzleElo) { ProgressionEngine.puzzleRankFor(profile.puzzleElo) }
     val joinedStr = remember(profile.joinedEpochMs) {
@@ -127,24 +150,22 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        Brush.verticalGradient(listOf(Color(0xFF91C752), Color(0xFF5A882A)))
-                                    )
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(14.dp)),
-                                contentAlignment = Alignment.Center
+                            UserAvatarView(
+                                avatarPath = avatarPath,
+                                initials = profile.avatarInitials,
+                                size = 78.dp,
+                                cornerRadius = 20.dp,
+                                borderColor = Color.White.copy(alpha = 0.50f),
+                                showCameraBadge = true,
+                                onClick = {
+                                    if (avatarPath.isBlank()) launchPhotoPicker()
+                                    else showAvatarOptionsDialog = true
+                                }
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Text(
-                                    text = profile.avatarInitials,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -164,6 +185,36 @@ fun ProfileScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ApexColors.TextSecondary
                                 )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = ApexColors.EmeraldPrimary.copy(alpha = 0.16f),
+                                    modifier = Modifier
+                                        .padding(top = 3.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (avatarPath.isBlank()) launchPhotoPicker()
+                                            else showAvatarOptionsDialog = true
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhotoCamera,
+                                            contentDescription = null,
+                                            tint = ApexColors.EmeraldPrimary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = if (avatarPath.isBlank()) "Upload Photo" else "Change Photo",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ApexColors.EmeraldPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -417,6 +468,62 @@ fun ProfileScreen(
                         height = 46.dp
                     ) {
                         Text("Close", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Profile Photo Options Dialog (when a photo is already uploaded)
+    if (showAvatarOptionsDialog) {
+        Dialog(onDismissRequest = { showAvatarOptionsDialog = false }) {
+            DepthCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                accentGlow = ApexColors.EmeraldPrimary
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Profile Picture",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    UserAvatarView(
+                        avatarPath = avatarPath,
+                        initials = profile.avatarInitials,
+                        size = 100.dp,
+                        cornerRadius = 24.dp,
+                        borderColor = ApexColors.EmeraldPrimary
+                    )
+                    Tactile3DButton(
+                        onClick = {
+                            showAvatarOptionsDialog = false
+                            launchPhotoPicker()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 48.dp
+                    ) {
+                        Icon(Icons.Rounded.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Choose New Photo", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showAvatarOptionsDialog = false
+                            onRemoveAvatar()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, null, tint = ApexColors.CrimsonBlunder, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Remove Photo", color = ApexColors.CrimsonBlunder, fontWeight = FontWeight.Bold)
                     }
                 }
             }

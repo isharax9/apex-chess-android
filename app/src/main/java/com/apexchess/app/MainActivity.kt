@@ -37,6 +37,7 @@ import androidx.navigation.navArgument
 import com.apexchess.app.core.chess.PieceColor
 import com.apexchess.app.data.local.UserProfileEntity
 import com.apexchess.app.data.preferences.AppSettings
+import com.apexchess.app.data.preferences.ProfilePhotoManager
 import com.apexchess.app.domain.bots.BotCatalog
 import com.apexchess.app.domain.lessons.LessonCatalog
 import com.apexchess.app.domain.progression.RatingCategory
@@ -60,10 +61,13 @@ import com.apexchess.app.ui.screens.puzzles.PuzzlesPathScreen
 import com.apexchess.app.ui.screens.review.GameReviewScreen
 import com.apexchess.app.ui.screens.review.GameReviewViewModel
 import com.apexchess.app.ui.screens.review.ReviewHubScreen
+import com.apexchess.app.ui.screens.settings.BoardAppearanceScreen
 import com.apexchess.app.ui.screens.settings.SettingsScreen
 import com.apexchess.app.ui.theme.ApexChessTheme
 import com.apexchess.app.ui.theme.ApexColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
@@ -113,11 +117,23 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         personalPuzzles = app.puzzleEngine.buildPersonalPuzzles(plies)
     }
 
+    // Keep Coach TTS voice settings in sync whenever saved preferences load or change
+    LaunchedEffect(settings.coachVoiceName, settings.coachVoiceRate, settings.coachVoicePitch) {
+        app.coachVoiceSpeaker.applyConfig(
+            voiceName = settings.coachVoiceName,
+            rate = settings.coachVoiceRate,
+            pitch = settings.coachVoicePitch
+        )
+    }
+
     val engineVersion = remember(engineState) { app.stockfishService.engineVersion() }
 
     val navBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
     val showBottomBar = LiquidNavTab.entries.any { it.route == currentRoute }
+    val availableVoices = remember(currentRoute, settings.coachVoiceEnabled) {
+        app.coachVoiceSpeaker.availableEnglishVoices()
+    }
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -168,6 +184,11 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         scope.launch {
             app.settingsRepository.update(transform)
             val updated = transform(settings)
+            app.coachVoiceSpeaker.applyConfig(
+                voiceName = updated.coachVoiceName,
+                rate = updated.coachVoiceRate,
+                pitch = updated.coachVoicePitch
+            )
             app.stockfishService.configureResources(
                 threads = updated.engineThreads,
                 hashMb = updated.engineHashMb
@@ -223,6 +244,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
             composable(LiquidNavTab.HOME.route) {
                 HomeScreen(
                     profile = profile,
+                    avatarPath = settings.userAvatarPath,
                     engineState = engineState,
                     activeGame = activeGame,
                     dailyPuzzle = dailyPuzzle,
@@ -301,6 +323,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
             composable(LiquidNavTab.MORE.route) {
                 MoreScreen(
                     profile = profile,
+                    avatarPath = settings.userAvatarPath,
                     unlockedAwardsCount = unlockedAwardIds.size,
                     onOpenProfile = { navController.navigate("profile") },
                     onOpenBots = { navController.navigate("bots") },
@@ -311,6 +334,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     onStartPassAndPlay = {
                         launchMatch(PlayMode.OTB, "bot_nadia", PieceColor.WHITE, TimeControl.RAPID_10_0)
                     },
+                    onOpenBoardAppearance = { navController.navigate("board_appearance") },
                     onOpenSettings = { navController.navigate("settings") }
                 )
             }
@@ -321,7 +345,8 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     botProgressMap = botProgressMap,
                     onStartMatch = { botId, mode, color, tc ->
                         launchMatch(mode, botId, color, tc)
-                    }
+                    },
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -391,11 +416,33 @@ private fun ApexChessRoot(app: ApexChessApplication) {
             composable("profile") {
                 ProfileScreen(
                     profile = profile,
+                    avatarPath = settings.userAvatarPath,
                     unlockedAwardIds = unlockedAwardIds,
                     allGames = allGames,
                     recentGames = recentGames,
                     onUpdateDisplayName = { newName ->
                         scope.launch { app.progressionRepository.updateDisplayName(newName) }
+                    },
+                    onAvatarSelected = { uri ->
+                        scope.launch {
+                            val savedPath = withContext(Dispatchers.IO) {
+                                ProfilePhotoManager.saveCroppedAvatar(app, uri)
+                            }
+                            if (savedPath != null) {
+                                val oldPath = settings.userAvatarPath
+                                app.settingsRepository.update { it.copy(userAvatarPath = savedPath) }
+                                if (oldPath.isNotBlank() && oldPath != savedPath) {
+                                    withContext(Dispatchers.IO) { ProfilePhotoManager.deleteAvatar(oldPath) }
+                                }
+                            }
+                        }
+                    },
+                    onRemoveAvatar = {
+                        scope.launch {
+                            val oldPath = settings.userAvatarPath
+                            app.settingsRepository.update { it.copy(userAvatarPath = "") }
+                            withContext(Dispatchers.IO) { ProfilePhotoManager.deleteAvatar(oldPath) }
+                        }
                     },
                     onPlayRatingCategory = ::launchRatedCategory,
                     onReviewGame = ::openGameReview,
@@ -404,10 +451,23 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 )
             }
 
+            composable("board_appearance") {
+                BoardAppearanceScreen(
+                    settings = settings,
+                    onUpdateSettings = ::updateAppSettings,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
             composable("settings") {
                 SettingsScreen(
                     settings = settings,
                     engineVersion = engineVersion,
+                    availableVoices = availableVoices,
+                    onTestVoice = { voiceName, rate, pitch ->
+                        app.coachVoiceSpeaker.testVoice(voiceName, rate, pitch)
+                    },
+                    onOpenBoardAppearance = { navController.navigate("board_appearance") },
                     onUpdateSettings = ::updateAppSettings,
                     onBack = { navController.popBackStack() }
                 )
@@ -468,6 +528,12 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 PlayScreen(
                     uiState = uiState,
                     settings = settings,
+                    userAvatarPath = settings.userAvatarPath,
+                    userInitials = profile.avatarInitials,
+                    availableVoices = availableVoices,
+                    onTestVoice = { voiceName, rate, pitch ->
+                        app.coachVoiceSpeaker.testVoice(voiceName, rate, pitch)
+                    },
                     onMove = playVm::onPlayerMove,
                     onHint = playVm::requestHint,
                     onTakeBack = playVm::takeBackMove,
@@ -519,6 +585,12 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 PlayScreen(
                     uiState = uiState,
                     settings = settings,
+                    userAvatarPath = settings.userAvatarPath,
+                    userInitials = profile.avatarInitials,
+                    availableVoices = availableVoices,
+                    onTestVoice = { voiceName, rate, pitch ->
+                        app.coachVoiceSpeaker.testVoice(voiceName, rate, pitch)
+                    },
                     onMove = playVm::onPlayerMove,
                     onHint = playVm::requestHint,
                     onTakeBack = playVm::takeBackMove,
@@ -561,6 +633,8 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 GameReviewScreen(
                     uiState = uiState,
                     settings = settings,
+                    userAvatarPath = settings.userAvatarPath,
+                    userInitials = profile.avatarInitials,
                     onSelectPly = reviewVm::selectPly,
                     onNextKeyMoment = reviewVm::jumpToNextKeyMoment,
                     onToggleAutoPlay = reviewVm::toggleAutoPlay,

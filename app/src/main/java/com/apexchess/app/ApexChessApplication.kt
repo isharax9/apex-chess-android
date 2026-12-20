@@ -74,6 +74,11 @@ class ApexChessApplication : Application() {
         appScope.launch {
             progressionRepository.getOrCreateProfile()
             val prefs = settingsRepository.settings.first()
+            coachVoiceSpeaker.applyConfig(
+                voiceName = prefs.coachVoiceName,
+                rate = prefs.coachVoiceRate,
+                pitch = prefs.coachVoicePitch
+            )
             stockfishService.initialize(
                 threads = prefs.engineThreads,
                 hashMb = prefs.engineHashMb

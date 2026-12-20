@@ -3,6 +3,7 @@ package com.apexchess.app.data.preferences
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -96,6 +97,23 @@ enum class ApexAiProfile(
     }
 }
 
+enum class CoachVoicePreset(
+    val title: String,
+    val subtitle: String,
+    val rate: Float,
+    val pitch: Float
+) {
+    WARM_MENTOR("Warm Mentor", "Friendly, encouraging pace", 1.00f, 0.96f),
+    CRISP_ANALYST("Crisp Analyst", "Brisk, clear tournament tempo", 1.14f, 1.04f),
+    CALM_MASTER("Calm Master", "Deep, relaxed grandmaster cadence", 0.90f, 0.86f),
+    ENERGETIC("Energetic Coach", "Upbeat & lively feedback", 1.12f, 1.12f);
+
+    companion object {
+        fun fromNameOrDefault(name: String?): CoachVoicePreset =
+            entries.firstOrNull { it.name == name } ?: WARM_MENTOR
+    }
+}
+
 data class AppSettings(
     val boardPalette: BoardPalette = BoardPalette.EMERALD,
     val showCoordinates: Boolean = true,
@@ -107,11 +125,16 @@ data class AppSettings(
     val useFigurineNotation: Boolean = true,
     val showMoveTrails: Boolean = true,
     val coachVoiceEnabled: Boolean = false,
+    val coachVoicePreset: CoachVoicePreset = CoachVoicePreset.WARM_MENTOR,
+    val coachVoiceName: String = "",
+    val coachVoiceRate: Float = CoachVoicePreset.WARM_MENTOR.rate,
+    val coachVoicePitch: Float = CoachVoicePreset.WARM_MENTOR.pitch,
     val coachTeachLegalMoves: Boolean = true,
     val coachSuggestionArrows: Boolean = false,
     val coachThreatArrows: Boolean = true,
     val coachEvalBar: Boolean = true,
     val coachMoveFeedback: Boolean = true,
+    val userAvatarPath: String = "",
     val aiProfile: ApexAiProfile = ApexAiProfile.BALANCED,
     val engineThreads: Int = ApexAiProfile.BALANCED.threads,
     val engineHashMb: Int = ApexAiProfile.BALANCED.hashMb,
@@ -122,6 +145,12 @@ data class AppSettings(
         engineThreads = profile.threads,
         engineHashMb = profile.hashMb,
         reviewSpeed = profile.reviewSpeed
+    )
+
+    fun withVoicePreset(preset: CoachVoicePreset): AppSettings = copy(
+        coachVoicePreset = preset,
+        coachVoiceRate = preset.rate,
+        coachVoicePitch = preset.pitch
     )
 }
 
@@ -138,11 +167,16 @@ class SettingsRepository(private val context: Context) {
         val USE_FIGURINE_NOTATION = booleanPreferencesKey("use_figurine_notation")
         val SHOW_MOVE_TRAILS = booleanPreferencesKey("show_move_trails")
         val COACH_VOICE = booleanPreferencesKey("coach_voice")
+        val COACH_VOICE_PRESET = stringPreferencesKey("coach_voice_preset")
+        val COACH_VOICE_NAME = stringPreferencesKey("coach_voice_name")
+        val COACH_VOICE_RATE = floatPreferencesKey("coach_voice_rate")
+        val COACH_VOICE_PITCH = floatPreferencesKey("coach_voice_pitch")
         val COACH_LEGAL_MOVES = booleanPreferencesKey("coach_legal_moves")
         val COACH_SUGGESTION_ARROWS = booleanPreferencesKey("coach_suggestion_arrows")
         val COACH_THREAT_ARROWS = booleanPreferencesKey("coach_threat_arrows")
         val COACH_EVAL_BAR = booleanPreferencesKey("coach_eval_bar")
         val COACH_MOVE_FEEDBACK = booleanPreferencesKey("coach_move_feedback")
+        val USER_AVATAR_PATH = stringPreferencesKey("user_avatar_path")
         val AI_PROFILE = stringPreferencesKey("ai_profile")
         val ENGINE_THREADS = intPreferencesKey("engine_threads")
         val ENGINE_HASH_MB = intPreferencesKey("engine_hash_mb")
@@ -151,6 +185,7 @@ class SettingsRepository(private val context: Context) {
 
     val settings: Flow<AppSettings> = context.chessDataStore.data.map { prefs ->
         val profile = ApexAiProfile.fromNameOrDefault(prefs[Keys.AI_PROFILE])
+        val voicePreset = CoachVoicePreset.fromNameOrDefault(prefs[Keys.COACH_VOICE_PRESET])
         AppSettings(
             boardPalette = prefs[Keys.BOARD_PALETTE]?.let { name ->
                 BoardPalette.entries.firstOrNull { it.name == name }
@@ -164,11 +199,16 @@ class SettingsRepository(private val context: Context) {
             useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
             showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
             coachVoiceEnabled = prefs[Keys.COACH_VOICE] ?: false,
+            coachVoicePreset = voicePreset,
+            coachVoiceName = prefs[Keys.COACH_VOICE_NAME] ?: "",
+            coachVoiceRate = prefs[Keys.COACH_VOICE_RATE] ?: voicePreset.rate,
+            coachVoicePitch = prefs[Keys.COACH_VOICE_PITCH] ?: voicePreset.pitch,
             coachTeachLegalMoves = prefs[Keys.COACH_LEGAL_MOVES] ?: true,
             coachSuggestionArrows = prefs[Keys.COACH_SUGGESTION_ARROWS] ?: false,
             coachThreatArrows = prefs[Keys.COACH_THREAT_ARROWS] ?: true,
             coachEvalBar = prefs[Keys.COACH_EVAL_BAR] ?: true,
             coachMoveFeedback = prefs[Keys.COACH_MOVE_FEEDBACK] ?: true,
+            userAvatarPath = prefs[Keys.USER_AVATAR_PATH] ?: "",
             aiProfile = profile,
             engineThreads = prefs[Keys.ENGINE_THREADS] ?: profile.threads,
             engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: profile.hashMb,
@@ -181,6 +221,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         context.chessDataStore.edit { prefs ->
             val currentProfile = ApexAiProfile.fromNameOrDefault(prefs[Keys.AI_PROFILE])
+            val currentVoicePreset = CoachVoicePreset.fromNameOrDefault(prefs[Keys.COACH_VOICE_PRESET])
             val current = AppSettings(
                 boardPalette = prefs[Keys.BOARD_PALETTE]?.let { n ->
                     BoardPalette.entries.firstOrNull { it.name == n }
@@ -194,11 +235,16 @@ class SettingsRepository(private val context: Context) {
                 useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
                 showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
                 coachVoiceEnabled = prefs[Keys.COACH_VOICE] ?: false,
+                coachVoicePreset = currentVoicePreset,
+                coachVoiceName = prefs[Keys.COACH_VOICE_NAME] ?: "",
+                coachVoiceRate = prefs[Keys.COACH_VOICE_RATE] ?: currentVoicePreset.rate,
+                coachVoicePitch = prefs[Keys.COACH_VOICE_PITCH] ?: currentVoicePreset.pitch,
                 coachTeachLegalMoves = prefs[Keys.COACH_LEGAL_MOVES] ?: true,
                 coachSuggestionArrows = prefs[Keys.COACH_SUGGESTION_ARROWS] ?: false,
                 coachThreatArrows = prefs[Keys.COACH_THREAT_ARROWS] ?: true,
                 coachEvalBar = prefs[Keys.COACH_EVAL_BAR] ?: true,
                 coachMoveFeedback = prefs[Keys.COACH_MOVE_FEEDBACK] ?: true,
+                userAvatarPath = prefs[Keys.USER_AVATAR_PATH] ?: "",
                 aiProfile = currentProfile,
                 engineThreads = prefs[Keys.ENGINE_THREADS] ?: currentProfile.threads,
                 engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: currentProfile.hashMb,
@@ -217,11 +263,16 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.USE_FIGURINE_NOTATION] = updated.useFigurineNotation
             prefs[Keys.SHOW_MOVE_TRAILS] = updated.showMoveTrails
             prefs[Keys.COACH_VOICE] = updated.coachVoiceEnabled
+            prefs[Keys.COACH_VOICE_PRESET] = updated.coachVoicePreset.name
+            prefs[Keys.COACH_VOICE_NAME] = updated.coachVoiceName
+            prefs[Keys.COACH_VOICE_RATE] = updated.coachVoiceRate.coerceIn(0.70f, 1.40f)
+            prefs[Keys.COACH_VOICE_PITCH] = updated.coachVoicePitch.coerceIn(0.70f, 1.35f)
             prefs[Keys.COACH_LEGAL_MOVES] = updated.coachTeachLegalMoves
             prefs[Keys.COACH_SUGGESTION_ARROWS] = updated.coachSuggestionArrows
             prefs[Keys.COACH_THREAT_ARROWS] = updated.coachThreatArrows
             prefs[Keys.COACH_EVAL_BAR] = updated.coachEvalBar
             prefs[Keys.COACH_MOVE_FEEDBACK] = updated.coachMoveFeedback
+            prefs[Keys.USER_AVATAR_PATH] = updated.userAvatarPath
             prefs[Keys.AI_PROFILE] = updated.aiProfile.name
             prefs[Keys.ENGINE_THREADS] = updated.engineThreads.coerceIn(1, 8)
             prefs[Keys.ENGINE_HASH_MB] = updated.engineHashMb.coerceIn(16, 256)

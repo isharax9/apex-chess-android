@@ -66,6 +66,7 @@ import com.apexchess.app.domain.progression.RatingCategory
 import com.apexchess.app.domain.puzzles.ChessPuzzle
 import com.apexchess.app.ui.components.ApexBrandMark
 import com.apexchess.app.ui.components.BlitzLightningIllustration
+import com.apexchess.app.ui.components.BotPortraitAvatar
 import com.apexchess.app.ui.components.BulletShellIllustration
 import com.apexchess.app.ui.components.CoachAvatarIllustration
 import com.apexchess.app.ui.components.DailyPuzzleCalendarIllustration
@@ -82,6 +83,7 @@ import com.apexchess.app.ui.components.StreakFlameIllustration
 import com.apexchess.app.ui.components.Tactile3DButton
 import com.apexchess.app.ui.components.TactileSecondaryButton
 import com.apexchess.app.ui.components.TactileSquareIconButton
+import com.apexchess.app.ui.components.UserAvatarView
 import com.apexchess.app.ui.theme.ApexColors
 import com.apexchess.app.ui.theme.ApexTextStyles
 
@@ -89,6 +91,7 @@ import com.apexchess.app.ui.theme.ApexTextStyles
 @Composable
 fun HomeScreen(
     profile: UserProfileEntity,
+    avatarPath: String = "",
     engineState: EngineState,
     activeGame: ActiveGameSnapshot?,
     dailyPuzzle: ChessPuzzle?,
@@ -185,7 +188,12 @@ fun HomeScreen(
                         accentGlow = Color(recommendedBot.accentHex),
                         onClick = onOpenBots
                     ) {
-                        PlayBotMascotIllustration(size = 62.dp, accentColor = Color(recommendedBot.accentHex))
+                        BotPortraitAvatar(
+                            botId = recommendedBot.id,
+                            size = 62.dp,
+                            cornerRadius = 15.dp,
+                            borderColor = Color(recommendedBot.accentHex).copy(alpha = 0.75f)
+                        )
                     }
                     HeroFeatureCard(
                         title = "Puzzles",
@@ -251,18 +259,23 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(54.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(ApexColors.GoldAccent.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (activeGame.modeName == "COACH") {
+                                if (activeGame.modeName == "COACH") {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(54.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(ApexColors.GoldAccent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         CoachAvatarIllustration(size = 44.dp)
-                                    } else {
-                                        PlayBotMascotIllustration(size = 44.dp, accentColor = Color(bot.accentHex))
                                     }
+                                } else {
+                                    BotPortraitAvatar(
+                                        botId = bot.id,
+                                        size = 54.dp,
+                                        cornerRadius = 13.dp,
+                                        borderColor = ApexColors.GoldAccent.copy(alpha = 0.7f)
+                                    )
                                 }
 
                                 Column(
@@ -360,16 +373,12 @@ fun HomeScreen(
                                         Box(Modifier.weight(1f).fillMaxSize().background(Color(0xFFEEEED2)))
                                     }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(50.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFFECEBE6))
-                                        .border(1.5.dp, Color.White, RoundedCornerShape(10.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    PlayBotMascotIllustration(size = 40.dp, accentColor = Color(recommendedBot.accentHex))
-                                }
+                                BotPortraitAvatar(
+                                    botId = recommendedBot.id,
+                                    size = 54.dp,
+                                    cornerRadius = 12.dp,
+                                    borderColor = Color.White.copy(alpha = 0.85f)
+                                )
                             }
 
                             Column(
@@ -568,23 +577,12 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.clickable(onClick = onOpenProfile)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0xFFE7E6E2), Color(0xFFC4C2BC)))
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = profile.avatarInitials,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFF262421),
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+                    UserAvatarView(
+                        avatarPath = avatarPath,
+                        initials = profile.avatarInitials,
+                        size = 36.dp,
+                        cornerRadius = 10.dp
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -908,21 +906,30 @@ fun GameHistoryRow(
                 }
             }
 
-            // Rounded opponent avatar tile
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF474440), Color(0xFF33302C))))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = opponentName.take(2).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold
+            // Rounded opponent avatar tile (lifelike portrait for bots)
+            val rowBotId = game.botId
+            if (!rowBotId.isNullOrBlank()) {
+                BotPortraitAvatar(
+                    botId = rowBotId,
+                    size = 38.dp,
+                    cornerRadius = 9.dp
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF474440), Color(0xFF33302C))))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = opponentName.take(2).uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {

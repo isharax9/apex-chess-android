@@ -1,5 +1,10 @@
 package com.apexchess.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,7 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
@@ -17,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,23 +36,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexchess.app.data.preferences.AppSettings
+import com.apexchess.app.ui.audio.CoachVoiceOption
 import com.apexchess.app.ui.theme.ApexColors
 
 /**
- * 6-Toggle Live Coaching Settings bottom sheet:
- * Voice (offline TTS), Teach Legal Moves, Suggestion Arrows, Threat Arrows,
- * Evaluation Bar, and Move Feedback — with tactile 3D green Save CTA.
+ * 6-Toggle Live Coaching Settings bottom sheet with expandable inline Coach Voice customization
+ * (4 Voice Presets, Offline Device Voice selector, Speed & Pitch sliders, and instant Test Voice preview).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoachSettingsBottomSheet(
     settings: AppSettings,
+    availableVoices: List<CoachVoiceOption> = emptyList(),
+    onTestVoice: (voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _ -> },
     onSave: ((AppSettings) -> AppSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var voice by remember(settings.coachVoiceEnabled) { mutableStateOf(settings.coachVoiceEnabled) }
+    var voicePreset by remember(settings.coachVoicePreset) { mutableStateOf(settings.coachVoicePreset) }
+    var voiceName by remember(settings.coachVoiceName) { mutableStateOf(settings.coachVoiceName) }
+    var voiceRate by remember(settings.coachVoiceRate) { mutableFloatStateOf(settings.coachVoiceRate) }
+    var voicePitch by remember(settings.coachVoicePitch) { mutableFloatStateOf(settings.coachVoicePitch) }
+
     var legalMoves by remember(settings.coachTeachLegalMoves) { mutableStateOf(settings.coachTeachLegalMoves) }
     var suggestionArrows by remember(settings.coachSuggestionArrows) { mutableStateOf(settings.coachSuggestionArrows) }
     var threatArrows by remember(settings.coachThreatArrows) { mutableStateOf(settings.coachThreatArrows) }
@@ -59,6 +75,7 @@ fun CoachSettingsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 22.dp),
@@ -73,6 +90,34 @@ fun CoachSettingsBottomSheet(
             Spacer(Modifier.height(2.dp))
 
             CoachToggleRow("Voice", "Spoken on-device Coach commentary", voice) { voice = it }
+
+            AnimatedVisibility(
+                visible = voice,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CoachVoiceControls(
+                        selectedPreset = voicePreset,
+                        selectedVoiceName = voiceName,
+                        speechRate = voiceRate,
+                        speechPitch = voicePitch,
+                        availableVoices = availableVoices,
+                        onSelectPreset = { preset ->
+                            voicePreset = preset
+                            voiceRate = preset.rate
+                            voicePitch = preset.pitch
+                        },
+                        onSelectVoiceName = { voiceName = it },
+                        onRateChange = { voiceRate = it },
+                        onPitchChange = { voicePitch = it },
+                        onTestVoice = { onTestVoice(voiceName, voiceRate, voicePitch) },
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                }
+            }
+
             CoachToggleRow("Teach Legal Moves", "Highlight valid squares & capture rings", legalMoves) { legalMoves = it }
             CoachToggleRow("Suggestion Arrows", "Show live green best-move arrows", suggestionArrows) { suggestionArrows = it }
             CoachToggleRow("Threat Arrows", "Highlight opponent attacks with red arrows", threatArrows) { threatArrows = it }
@@ -86,6 +131,10 @@ fun CoachSettingsBottomSheet(
                     onSave {
                         it.copy(
                             coachVoiceEnabled = voice,
+                            coachVoicePreset = voicePreset,
+                            coachVoiceName = voiceName,
+                            coachVoiceRate = voiceRate,
+                            coachVoicePitch = voicePitch,
                             coachTeachLegalMoves = legalMoves,
                             coachSuggestionArrows = suggestionArrows,
                             coachThreatArrows = threatArrows,
