@@ -4,6 +4,8 @@ import com.apexchess.app.core.chess.BoardState
 import com.apexchess.app.core.chess.ChessMove
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.OpeningBook
+import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.core.chess.Squares
 import com.apexchess.app.core.engine.ChessEngineClient
@@ -305,5 +307,131 @@ class CoachEngine(
                 }
             }
         }.trim()
+    }
+
+    /**
+     * Generates a concise, natural conversational comment from the Coach about its own reply move,
+     * powering the dual stacked speech bubbles in Play Coach mode.
+     */
+    fun generateCoachReplyComment(
+        boardBefore: BoardState,
+        move: ChessMove,
+        boardAfter: BoardState
+    ): String {
+        val mover = boardBefore.sideToMove
+        val movedPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+        val captured = boardBefore.pieceAt(move.to)?.type
+        val givesCheck = MoveGenerator.isInCheck(boardAfter)
+        val isMate = givesCheck && MoveGenerator.generateLegalMoves(boardAfter).isEmpty()
+
+        return when {
+            isMate -> "Checkmate! Let's review the game together to spot where things turned."
+            givesCheck -> "Check! Make sure your king stays safe."
+            move.isCastle -> "My king is nice and safe now."
+            move.promotion != null -> "That pawn made it all the way across—new queen on the board!"
+            captured == PieceType.QUEEN -> "I couldn't pass up your queen—let's see if you can fight back!"
+            captured == PieceType.ROOK -> "Grabbing that rook gives me extra firepower."
+            captured != null && movedPiece == PieceType.PAWN -> "Capturing with a pawn opens lines and strengthens my structure."
+            captured != null -> "I'll take that ${captured.name.lowercase()}—watch out for recaptures!"
+            movedPiece == PieceType.KNIGHT || movedPiece == PieceType.BISHOP -> {
+                val rank = Squares.rankOf(move.to)
+                if (rank in 2..5) "Developing my ${movedPiece.name.lowercase()} into the battle."
+                else "Repositioning my ${movedPiece.name.lowercase()} for a better square."
+            }
+            movedPiece == PieceType.ROOK -> "Activating my rook to control this file."
+            movedPiece == PieceType.QUEEN -> "Bringing my queen into the action—keep an eye on your pieces."
+            else -> {
+                val file = Squares.fileOf(move.to)
+                if (file in 2..5) "Fighting for space in the center."
+                else "Advancing on the flank—let's see how you respond."
+            }
+        }
+    }
+
+    /**
+     * Detects up to 2 immediate red Threat Arrows where the opponent directly attacks
+     * undefended or higher-value pieces belonging to [defenderColor].
+     */
+    fun detectOpponentThreats(board: BoardState, defenderColor: PieceColor): List<BoardArrow> {
+        val attackerColor = defenderColor.opposite
+        val threats = mutableListOf<Pair<Int, BoardArrow>>()
+
+        for (targetSq in 0 until 64) {
+            val targetPiece = board.pieceAt(targetSq) ?: continue
+            if (targetPiece.color != defenderColor || targetPiece.type == PieceType.KING) continue
+
+            val attackers = findAttackingSquares(board, targetSq, attackerColor)
+            if (attackers.isEmpty()) continue
+
+            val defenders = findAttackingSquares(board, targetSq, defenderColor)
+            val lowestAttackerSq = attackers.minByOrNull { pieceValue(board.pieceAt(it)?.type) } ?: continue
+            val attackerValue = pieceValue(board.pieceAt(lowestAttackerSq)?.type)
+            val targetValue = pieceValue(targetPiece.type)
+
+            // Genuine threat if target is undefended OR attacked by a strictly less valuable piece
+            if (defenders.isEmpty() || attackerValue < targetValue) {
+                val priority = targetValue * 10 - attackerValue
+                threats.add(priority to BoardArrow(lowestAttackerSq, targetSq, ArrowStyle.THREAT))
+            }
+        }
+
+        return threats
+            .sortedByDescending { it.first }
+            .map { it.second }
+            .distinctBy { it.to }
+            .take(2)
+    }
+
+    private fun findAttackingSquares(board: BoardState, targetSq: Int, byColor: PieceColor): List<Int> {
+        val out = mutableListOf<Int>()
+        val targetFile = Squares.fileOf(targetSq)
+        val targetRank = Squares.rankOf(targetSq)
+
+        for (sq in 0 until 64) {
+            val piece = board.pieceAt(sq) ?: continue
+            if (piece.color != byColor) continue
+            val f = Squares.fileOf(sq)
+            val r = Squares.rankOf(sq)
+            val df = targetFile - f
+            val dr = targetRank - r
+            val adf = kotlin.math.abs(df)
+            val adr = kotlin.math.abs(dr)
+
+            val attacks = when (piece.type) {
+                PieceType.PAWN -> {
+                    val dir = if (byColor == PieceColor.WHITE) 1 else -1
+                    dr == dir && adf == 1
+                }
+                PieceType.KNIGHT -> (adf == 1 && adr == 2) || (adf == 2 && adr == 1)
+                PieceType.KING -> adf <= 1 && adr <= 1 && (adf + adr > 0)
+                PieceType.BISHOP -> adf == adr && adf > 0 && isRayClear(board, f, r, df.compareTo(0), dr.compareTo(0), targetSq)
+                PieceType.ROOK -> (adf == 0 || adr == 0) && (adf + adr > 0) && isRayClear(board, f, r, df.compareTo(0), dr.compareTo(0), targetSq)
+                PieceType.QUEEN -> (adf == adr || adf == 0 || adr == 0) && (adf + adr > 0) && isRayClear(board, f, r, df.compareTo(0), dr.compareTo(0), targetSq)
+            }
+            if (attacks) out.add(sq)
+        }
+        return out
+    }
+
+    private fun isRayClear(board: BoardState, startF: Int, startR: Int, stepF: Int, stepR: Int, targetSq: Int): Boolean {
+        var f = startF + stepF
+        var r = startR + stepR
+        while (f in 0..7 && r in 0..7) {
+            val sq = Squares.of(f, r)
+            if (sq == targetSq) return true
+            if (board.pieceAt(sq) != null) return false
+            f += stepF
+            r += stepR
+        }
+        return false
+    }
+
+    private fun pieceValue(type: PieceType?): Int = when (type) {
+        PieceType.PAWN -> 1
+        PieceType.KNIGHT, PieceType.BISHOP -> 3
+        PieceType.ROOK -> 5
+        PieceType.QUEEN -> 9
+        PieceType.KING -> 100
+        null -> 99
     }
 }

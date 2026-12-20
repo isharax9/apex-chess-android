@@ -67,6 +67,7 @@ import com.apexchess.app.core.chess.PieceColor
 import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.ui.components.ChessBoardCanvas
+import com.apexchess.app.ui.components.HorizontalEvalBar
 import com.apexchess.app.ui.components.VerticalEvalBar
 import com.apexchess.app.ui.theme.ApexColors
 
@@ -106,7 +107,13 @@ fun AnalysisScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Apex AI Analysis Lab", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
+                Text(
+                    text = uiState.gameTitle ?: "Apex AI Analysis Lab",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 val top = uiState.lines.firstOrNull()
                 val telemetry = if (uiState.engineEnabled && top != null) {
                     val npsK = top.nps / 1000L
@@ -143,6 +150,15 @@ fun AnalysisScreen(
                 }
             }
         }
+
+        // Smooth 120Hz Horizontal Top Eval Bar
+        HorizontalEvalBar(
+            score = uiState.topScore,
+            wdl = uiState.topWdl,
+            isWhiteToMove = uiState.currentBoard.sideToMove == PieceColor.WHITE,
+            flipped = uiState.flipped,
+            resultOverride = if (uiState.currentPly == uiState.moves.size && uiState.moves.isNotEmpty()) uiState.gameResult else null
+        )
 
         // Board + Live Eval Bar
         Box(

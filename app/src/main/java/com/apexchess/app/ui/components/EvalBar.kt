@@ -1,7 +1,9 @@
 package com.apexchess.app.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -10,6 +12,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,7 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.apexchess.app.core.engine.EngineScore
 import com.apexchess.app.core.engine.WdlScore
 import com.apexchess.app.domain.review.MoveClassification
@@ -48,7 +53,7 @@ fun VerticalEvalBar(
     val targetWhiteFrac = WinProbability.evalBarWhiteFraction(score, wdl, isWhiteToMove)
     val animatedWhiteFrac by animateFloatAsState(
         targetValue = targetWhiteFrac,
-        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f),
         label = "evalBar"
     )
 
@@ -100,6 +105,85 @@ fun VerticalEvalBar(
             modifier = Modifier
                 .align(if (labelAtBottom) Alignment.BottomCenter else Alignment.TopCenter)
                 .padding(vertical = 3.dp)
+        )
+    }
+}
+
+/**
+ * Sleek horizontal evaluation bar anchored above the Coach portrait / Analysis board.
+ * Spring-damped at 120Hz with signed tabular score (+0.32, +11.5, M2).
+ */
+@Composable
+fun HorizontalEvalBar(
+    score: EngineScore,
+    wdl: WdlScore?,
+    isWhiteToMove: Boolean,
+    flipped: Boolean = false,
+    resultOverride: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val targetWhiteFrac = WinProbability.evalBarWhiteFraction(score, wdl, isWhiteToMove)
+    val animatedWhiteFrac by animateFloatAsState(
+        targetValue = targetWhiteFrac,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 230f),
+        label = "horizontalEvalBar"
+    )
+
+    val whiteScore = score.toWhitePerspective(isWhiteToMove)
+    val label = resultOverride ?: if (whiteScore.isMate) {
+        val sign = if (whiteScore.value >= 0) "" else "-"
+        "${sign}M${kotlin.math.abs(whiteScore.value)}"
+    } else {
+        val pawns = whiteScore.value / 100.0
+        val sign = if (pawns > 0.005) "+" else ""
+        if (kotlin.math.abs(pawns) >= 10.0) String.format("%s%.1f", sign, pawns)
+        else String.format("%s%.2f", sign, pawns)
+    }
+    val whiteAdvantage = targetWhiteFrac >= 0.5f
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(ApexColors.EvalBarBlack)
+            .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val whiteWidth = size.width * animatedWhiteFrac
+            if (!flipped) {
+                drawRect(
+                    color = ApexColors.EvalBarWhite,
+                    topLeft = Offset.Zero,
+                    size = Size(whiteWidth, size.height)
+                )
+            } else {
+                drawRect(
+                    color = ApexColors.EvalBarWhite,
+                    topLeft = Offset(size.width - whiteWidth, 0f),
+                    size = Size(whiteWidth, size.height)
+                )
+            }
+            // Subtle center equilibrium notch
+            drawLine(
+                color = Color(0x557D7B76),
+                start = Offset(size.width / 2f, 0f),
+                end = Offset(size.width / 2f, size.height),
+                strokeWidth = 1.4f
+            )
+        }
+
+        val labelOnLeft = (whiteAdvantage && !flipped) || (!whiteAdvantage && flipped)
+        Text(
+            text = label,
+            style = ApexTextStyles.TabularMove,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (whiteAdvantage) Color(0xFF22201D) else ApexColors.EvalBarWhite,
+            maxLines = 1,
+            modifier = Modifier
+                .align(if (labelOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 8.dp)
         )
     }
 }

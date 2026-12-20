@@ -16,6 +16,7 @@ import com.apexchess.app.core.engine.EngineScore
 import com.apexchess.app.core.engine.EngineState
 import com.apexchess.app.domain.coach.ArrowStyle
 import com.apexchess.app.domain.coach.BoardArrow
+import com.apexchess.app.domain.review.MoveClassification
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,10 @@ data class AnalysisUiState(
     val showBestArrow: Boolean = true,
     val opening: OpeningEntry? = null,
     val lines: List<EngineLine> = emptyList(),
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val gameTitle: String? = null,
+    val gameResult: String? = null,
+    val plyClassifications: Map<Int, MoveClassification> = emptyMap()
 ) {
     val currentBoard: BoardState get() = states[currentPly.coerceIn(0, states.lastIndex)]
     val lastMove: ChessMove? get() = if (currentPly in 1..moves.size) moves[currentPly - 1] else null
@@ -124,6 +128,48 @@ class AnalysisViewModel(
             it.copy(currentPly = ply.coerceIn(0, max), lines = emptyList())
         }
         restartAnalysis()
+    }
+
+    fun loadSavedGame(gameId: Long, initialPly: Int = 0) {
+        viewModelScope.launch {
+            val game = app.gameRepository.getGame(gameId) ?: return@launch
+            val savedReview = app.gameRepository.loadSavedReview(gameId)
+            var cursor = FenCodec.parse(game.startFen)
+            val states = mutableListOf(cursor)
+            val moves = mutableListOf<ChessMove>()
+            val sans = mutableListOf<String>()
+
+            if (game.uciMovesJoined.isNotBlank()) {
+                for (uci in game.uciMovesJoined.trim().split(' ')) {
+                    val m = MoveGenerator.findMoveByUci(cursor, uci) ?: break
+                    sans.add(SanFormatter.toSan(cursor, m))
+                    cursor = MoveGenerator.applyMove(cursor, m)
+                    moves.add(m)
+                    states.add(cursor)
+                }
+            }
+            val opening = app.openingBook.identifyOpening(moves.map { it.toUci() })
+            val classMap = savedReview?.plies?.associate { it.plyIndex to it.classification }.orEmpty()
+            val clampedPly = initialPly.coerceIn(0, moves.size)
+
+            _uiState.update {
+                it.copy(
+                    startFen = game.startFen,
+                    states = states,
+                    moves = moves,
+                    sanMoves = sans,
+                    currentPly = clampedPly,
+                    flipped = game.playerColor == "BLACK",
+                    opening = opening,
+                    lines = emptyList(),
+                    gameTitle = "${game.whiteName} – ${game.blackName} ${game.result}",
+                    gameResult = game.result,
+                    plyClassifications = classMap,
+                    statusMessage = null
+                )
+            }
+            restartAnalysis()
+        }
     }
 
     fun resetBoard() {

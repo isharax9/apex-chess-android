@@ -16,7 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
@@ -155,6 +157,91 @@ fun GameActionBar(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun CoachActionBar(
+    isGameOver: Boolean,
+    canReview: Boolean,
+    canAbort: Boolean,
+    canHint: Boolean,
+    canUndo: Boolean,
+    canStepBack: Boolean,
+    canStepForward: Boolean,
+    hintLabel: String = "Hint",
+    onOptions: () -> Unit,
+    onAbortOrResign: () -> Unit,
+    onHint: () -> Unit,
+    onUndo: () -> Unit,
+    onStepBack: () -> Unit,
+    onStepForward: () -> Unit,
+    onNewGame: () -> Unit,
+    onGameReview: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (isGameOver) {
+        GameActionBar(
+            isGameOver = true,
+            canReview = canReview,
+            canHint = false,
+            canStepBack = canStepBack,
+            canStepForward = canStepForward,
+            onOptions = onOptions,
+            onHint = onHint,
+            onBack = onStepBack,
+            onForward = onStepForward,
+            onNewGame = onNewGame,
+            onGameReview = onGameReview,
+            modifier = modifier
+        )
+        return
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(ApexColors.Surface)
+            .navigationBarsPadding()
+    ) {
+        HorizontalDivider(thickness = 1.dp, color = ApexColors.Border)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ActionBarItem(
+                icon = Icons.Rounded.Tune,
+                label = "Options",
+                enabled = true,
+                onClick = onOptions,
+                modifier = Modifier.weight(1f)
+            )
+            ActionBarItem(
+                icon = Icons.Rounded.Flag,
+                label = if (canAbort) "Abort" else "Resign",
+                enabled = true,
+                tint = ApexColors.TextSecondary,
+                onClick = onAbortOrResign,
+                modifier = Modifier.weight(1f)
+            )
+            ActionBarItem(
+                icon = Icons.Rounded.Lightbulb,
+                label = hintLabel,
+                enabled = canHint,
+                tint = if (canHint) ApexColors.GoldAccent else ApexColors.TextMuted,
+                onClick = onHint,
+                modifier = Modifier.weight(1f)
+            )
+            ActionBarItem(
+                icon = Icons.AutoMirrored.Rounded.Undo,
+                label = "Undo",
+                enabled = canUndo,
+                onClick = onUndo,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

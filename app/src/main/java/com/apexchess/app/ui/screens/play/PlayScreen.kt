@@ -5,6 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,11 +66,16 @@ import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.domain.coach.HintLevel
+import com.apexchess.app.ui.components.ApexBrandMark
 import com.apexchess.app.ui.components.ChessBoardCanvas
+import com.apexchess.app.ui.components.CoachActionBar
+import com.apexchess.app.ui.components.CoachAvatarIllustration
+import com.apexchess.app.ui.components.CoachSettingsBottomSheet
 import com.apexchess.app.ui.components.CompactMoveStrip
 import com.apexchess.app.ui.components.GameActionBar
 import com.apexchess.app.ui.components.GameOptionsBottomSheet
 import com.apexchess.app.ui.components.GameOverModal
+import com.apexchess.app.ui.components.HorizontalEvalBar
 import com.apexchess.app.ui.components.NewGameBottomSheet
 import com.apexchess.app.ui.components.PlayerStrip
 import com.apexchess.app.ui.components.VerticalEvalBar
@@ -85,6 +99,7 @@ fun PlayScreen(
     onShowFollowUp: () -> Unit,
     onJumpToPly: (Int) -> Unit,
     onFlip: () -> Unit,
+    onAbort: () -> Unit = {},
     onResign: () -> Unit,
     onDraw: () -> Unit,
     onRematch: () -> Unit,
@@ -100,9 +115,12 @@ fun PlayScreen(
     val view = LocalView.current
 
     var showOptionsSheet by remember { mutableStateOf(false) }
+    var showCoachSettingsSheet by remember { mutableStateOf(false) }
     var showNewGameSheet by remember { mutableStateOf(false) }
 
-    val showEvalBar = uiState.mode == PlayMode.COACH || settings.showEvalBarInBotGames
+    val isCoachMode = uiState.mode == PlayMode.COACH
+    val showVerticalEvalBar = !isCoachMode && settings.showEvalBarInBotGames
+    val showHorizontalCoachEval = isCoachMode && settings.coachEvalBar
     val topColor = if (uiState.flipped) PieceColor.WHITE else PieceColor.BLACK
     val bottomColor = topColor.opposite
 
@@ -146,17 +164,34 @@ fun PlayScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    text = uiState.opening?.name ?: when (uiState.mode) {
-                        PlayMode.BOT -> "Play vs ${uiState.bot.name}"
-                        PlayMode.COACH -> "Coach Session"
-                        PlayMode.OTB -> "Pass & Play"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ApexColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (isCoachMode) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        ApexBrandMark(modifier = Modifier.size(18.dp))
+                        Text(
+                            text = uiState.opening?.name ?: "Apex Coach",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Text(
+                        text = uiState.opening?.name ?: when (uiState.mode) {
+                            PlayMode.BOT -> "Play vs ${uiState.bot.name}"
+                            PlayMode.COACH -> "Coach Session"
+                            PlayMode.OTB -> "Pass & Play"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ApexColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (!uiState.isViewingLive) {
                     Text(
                         text = "Inspecting move ${uiState.viewingPly}/${uiState.moves.size}",
@@ -166,8 +201,15 @@ fun PlayScreen(
                 }
             }
 
-            // Clean formatted eval badge (never raw UCI) or balanced spacer
-            if (showEvalBar) {
+            if (isCoachMode) {
+                IconButton(onClick = { showCoachSettingsSheet = true }, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = "Coach Settings",
+                        tint = ApexColors.TextSecondary
+                    )
+                }
+            } else if (showVerticalEvalBar) {
                 val formatted = uiState.currentEvalScore.formatDisplay(
                     isWhiteToMove = uiState.liveBoard.sideToMove == PieceColor.WHITE
                 )
@@ -188,15 +230,26 @@ fun PlayScreen(
             }
         }
 
-        // 2. Compact Contextual Coach / Game Over Banner (keeps vertical height minimal)
+        // 1.5. Horizontal Evaluation Bar in Coach Mode (directly beneath top bar)
+        if (showHorizontalCoachEval) {
+            HorizontalEvalBar(
+                score = uiState.currentEvalScore,
+                wdl = uiState.currentWdl,
+                isWhiteToMove = uiState.liveBoard.sideToMove == PieceColor.WHITE,
+                flipped = uiState.flipped,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
+            )
+        }
+
+        // 2. Contextual Coach Dual-Bubble Header / Game Over Banner
         if (uiState.outcome.isOver) {
             CompactGameOverBanner(
                 uiState = uiState,
                 onReviewGame = onReviewGame,
                 onRematch = onRematch
             )
-        } else if (uiState.mode == PlayMode.COACH) {
-            CompactCoachBanner(
+        } else if (isCoachMode) {
+            CoachDualBubbleHeader(
                 uiState = uiState,
                 onTakeBack = onTakeBack,
                 onShowFollowUp = onShowFollowUp
@@ -227,32 +280,52 @@ fun PlayScreen(
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            val evalBarWidth = if (showEvalBar) 20.dp else 0.dp
-            val chromeHeight = 48.dp + 48.dp + 34.dp + 10.dp // Top strip + Bottom strip + Move strip + spacing
+            val evalBarWidth = if (showVerticalEvalBar) 20.dp else 0.dp
+            val chromeHeight = if (isCoachMode) 48.dp + 34.dp + 8.dp else 48.dp + 48.dp + 34.dp + 10.dp
             val maxBoardForHeight = (maxHeight - chromeHeight).coerceAtLeast(220.dp)
             val maxBoardForWidth = (maxWidth - evalBarWidth).coerceAtLeast(220.dp)
             val boardSide = min(maxBoardForWidth, maxBoardForHeight)
+
+            // Combine live Suggestion Arrows, Threat Arrows, and Hint/Follow-up Arrows
+            val effectiveArrows = remember(
+                isCoachMode,
+                settings.coachSuggestionArrows,
+                settings.coachThreatArrows,
+                uiState.suggestionArrow,
+                uiState.threatArrows,
+                uiState.arrows,
+                uiState.isViewingLive
+            ) {
+                if (!uiState.isViewingLive) emptyList()
+                else if (!isCoachMode) uiState.arrows
+                else buildList {
+                    if (settings.coachThreatArrows) addAll(uiState.threatArrows)
+                    if (settings.coachSuggestionArrows) uiState.suggestionArrow?.let { add(it) }
+                    addAll(uiState.arrows)
+                }.distinctBy { Triple(it.from, it.to, it.style) }
+            }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Top Player Strip (Stockfish / Opponent)
-                PlayerStrip(
-                    name = playerNameForColor(uiState, topColor),
-                    avatarInitials = avatarInitialsForColor(uiState, topColor),
-                    avatarAccent = avatarAccentForColor(uiState, topColor),
-                    eloBadge = eloBadgeForColor(uiState, topColor),
-                    pieceColor = topColor,
-                    capturedFromOpponent = uiState.displayedBoard.missingPiecesOf(topColor.opposite),
-                    materialAdvantage = materialAdvantageFor(uiState.displayedBoard.materialDiffForWhite(), topColor),
-                    clockMs = if (uiState.timeControl != TimeControl.UNLIMITED) {
-                        if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs
-                    } else null,
-                    isActiveTurn = !uiState.outcome.isOver && uiState.liveBoard.sideToMove == topColor,
-                    isThinking = uiState.isBotThinking && uiState.liveBoard.sideToMove == topColor
-                )
+                if (!isCoachMode) {
+                    PlayerStrip(
+                        name = playerNameForColor(uiState, topColor),
+                        avatarInitials = avatarInitialsForColor(uiState, topColor),
+                        avatarAccent = avatarAccentForColor(uiState, topColor),
+                        eloBadge = eloBadgeForColor(uiState, topColor),
+                        pieceColor = topColor,
+                        capturedFromOpponent = uiState.displayedBoard.missingPiecesOf(topColor.opposite),
+                        materialAdvantage = materialAdvantageFor(uiState.displayedBoard.materialDiffForWhite(), topColor),
+                        clockMs = if (uiState.timeControl != TimeControl.UNLIMITED) {
+                            if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs
+                        } else null,
+                        isActiveTurn = !uiState.outcome.isOver && uiState.liveBoard.sideToMove == topColor,
+                        isThinking = uiState.isBotThinking && uiState.liveBoard.sideToMove == topColor
+                    )
+                }
 
                 // Edge-to-Edge Chessboard + Flush Toggleable Eval Bar
                 Row(
@@ -261,7 +334,7 @@ fun PlayScreen(
                         .height(boardSide),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (showEvalBar) {
+                    if (showVerticalEvalBar) {
                         VerticalEvalBar(
                             score = uiState.currentEvalScore,
                             wdl = uiState.currentWdl,
@@ -276,7 +349,7 @@ fun PlayScreen(
                         interactive = uiState.isViewingLive && uiState.isPlayersTurn && !uiState.isBotThinking,
                         palette = settings.boardPalette,
                         showCoordinates = settings.showCoordinates,
-                        showLegalMoves = settings.showLegalMoves,
+                        showLegalMoves = if (isCoachMode) settings.coachTeachLegalMoves else settings.showLegalMoves,
                         autoQueen = settings.autoQueen,
                         hapticsEnabled = settings.hapticsEnabled,
                         showMoveTrails = settings.showMoveTrails,
@@ -284,8 +357,8 @@ fun PlayScreen(
                         lastMoveFrom = uiState.lastMoveShown?.from,
                         lastMoveTo = uiState.lastMoveShown?.to,
                         hintSquare = uiState.activeHint?.highlightSquare,
-                        arrows = uiState.arrows,
-                        badge = uiState.squareBadge,
+                        arrows = effectiveArrows,
+                        badge = if (!isCoachMode || settings.coachMoveFeedback) uiState.squareBadge else null,
                         kingOutcomeOverlay = if (uiState.isViewingLive && uiState.outcome.isOver) uiState.outcome else null,
                         allowedMoverColor = if (uiState.mode == PlayMode.OTB) null else uiState.playerColor,
                         onMoveSelected = onMove,
@@ -331,20 +404,52 @@ fun PlayScreen(
             }
         } else "Hint"
 
-        GameActionBar(
-            isGameOver = uiState.outcome.isOver,
-            canReview = uiState.savedGameId != null,
-            canHint = uiState.isViewingLive && uiState.isPlayersTurn && !uiState.isBotThinking,
-            canStepBack = uiState.viewingPly > 0,
-            canStepForward = uiState.viewingPly < uiState.moves.size,
-            hintLabel = hintLabel,
-            backLabel = "Back",
-            onOptions = { showOptionsSheet = true },
-            onHint = onHint,
-            onBack = onStepBack,
-            onForward = onStepForward,
-            onNewGame = { showNewGameSheet = true },
-            onGameReview = { uiState.savedGameId?.let(onReviewGame) }
+        if (isCoachMode) {
+            CoachActionBar(
+                isGameOver = uiState.outcome.isOver,
+                canReview = uiState.savedGameId != null,
+                canAbort = uiState.moves.size < 2,
+                canHint = uiState.isViewingLive && uiState.isPlayersTurn && !uiState.isBotThinking,
+                canUndo = uiState.moves.isNotEmpty() && !uiState.isBotThinking,
+                canStepBack = uiState.viewingPly > 0,
+                canStepForward = uiState.viewingPly < uiState.moves.size,
+                hintLabel = hintLabel,
+                onOptions = { showOptionsSheet = true },
+                onAbortOrResign = {
+                    if (uiState.moves.size < 2) onAbort() else onResign()
+                },
+                onHint = onHint,
+                onUndo = onTakeBack,
+                onStepBack = onStepBack,
+                onStepForward = onStepForward,
+                onNewGame = { showNewGameSheet = true },
+                onGameReview = { uiState.savedGameId?.let(onReviewGame) }
+            )
+        } else {
+            GameActionBar(
+                isGameOver = uiState.outcome.isOver,
+                canReview = uiState.savedGameId != null,
+                canHint = uiState.isViewingLive && uiState.isPlayersTurn && !uiState.isBotThinking,
+                canStepBack = uiState.viewingPly > 0,
+                canStepForward = uiState.viewingPly < uiState.moves.size,
+                hintLabel = hintLabel,
+                backLabel = "Back",
+                onOptions = { showOptionsSheet = true },
+                onHint = onHint,
+                onBack = onStepBack,
+                onForward = onStepForward,
+                onNewGame = { showNewGameSheet = true },
+                onGameReview = { uiState.savedGameId?.let(onReviewGame) }
+            )
+        }
+    }
+
+    // 6-Toggle Live Coach Settings Sheet
+    if (showCoachSettingsSheet) {
+        CoachSettingsBottomSheet(
+            settings = settings,
+            onSave = onUpdateSettings,
+            onDismiss = { showCoachSettingsSheet = false }
         )
     }
 
@@ -393,7 +498,7 @@ fun PlayScreen(
             settings = settings,
             isGameOver = uiState.outcome.isOver,
             canTakeBack = uiState.moves.isNotEmpty(),
-            showEvalBar = showEvalBar,
+            showEvalBar = showVerticalEvalBar || showHorizontalCoachEval,
             onDismiss = { showOptionsSheet = false },
             onFlipBoard = onFlip,
             onTakeBack = onTakeBack,
@@ -421,6 +526,109 @@ fun PlayScreen(
             onDismiss = { showNewGameSheet = false },
             onStartMatch = onStartNewMatch
         )
+    }
+}
+
+@Composable
+private fun CoachDualBubbleHeader(
+    uiState: PlayUiState,
+    onTakeBack: () -> Unit,
+    onShowFollowUp: () -> Unit
+) {
+    val feedback = uiState.coachFeedback
+    val hint = uiState.activeHint
+    val topBubbleText = when {
+        hint != null -> hint.message
+        feedback != null -> feedback.explanation
+        else -> "Hello there. Play any move at all, this game is just for practice."
+    }
+    val bottomBubbleText = uiState.coachReplyComment
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        CoachAvatarIllustration(size = 58.dp)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AnimatedContent(
+                targetState = topBubbleText,
+                transitionSpec = {
+                    (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 5 })
+                        .togetherWith(fadeOut(tween(120)))
+                },
+                label = "coachTopBubble"
+            ) { text ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF5F4F0),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF22201D),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (feedback != null && feedback.classification.isKeyError) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (feedback.refutationPvUci.isNotEmpty()) {
+                                    TextButton(onClick = onShowFollowUp, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
+                                        Text("Show Follow-Up", style = MaterialTheme.typography.labelSmall, color = ApexColors.CrimsonBlunder, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                TextButton(onClick = onTakeBack, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
+                                    Text("Retry Move", style = MaterialTheme.typography.labelSmall, color = ApexColors.EmeraldDeep, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!bottomBubbleText.isNullOrBlank()) {
+                AnimatedContent(
+                    targetState = bottomBubbleText,
+                    transitionSpec = {
+                        (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 })
+                            .togetherWith(fadeOut(tween(120)))
+                    },
+                    label = "coachBottomBubble"
+                ) { reply ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        shadowElevation = 5.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = reply,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF1F1D1A),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

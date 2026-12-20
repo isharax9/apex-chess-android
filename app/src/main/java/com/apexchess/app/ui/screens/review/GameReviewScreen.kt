@@ -1,9 +1,14 @@
 package com.apexchess.app.ui.screens.review
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,8 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,56 +32,62 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
-import androidx.compose.material.icons.automirrored.rounded.NavigateNext
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.apexchess.app.core.chess.ChessMove
-import com.apexchess.app.core.chess.FenCodec
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
-import com.apexchess.app.core.engine.EngineScore
+import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.domain.review.GameReviewReport
+import com.apexchess.app.domain.review.GameSkillsSummary
 import com.apexchess.app.domain.review.MoveClassification
 import com.apexchess.app.domain.review.ReviewSpeed
 import com.apexchess.app.ui.components.AdvantageEvalGraph
+import com.apexchess.app.ui.components.ApexBrandMark
 import com.apexchess.app.ui.components.ChessBoardCanvas
+import com.apexchess.app.ui.components.CoachAvatarIllustration
+import com.apexchess.app.ui.components.CompactMoveStrip
+import com.apexchess.app.ui.components.DepthCard
+import com.apexchess.app.ui.components.Tactile3DButton
+import com.apexchess.app.ui.components.TactileSecondaryButton
 import com.apexchess.app.ui.components.VerticalEvalBar
 import com.apexchess.app.ui.theme.ApexColors
+import com.apexchess.app.ui.theme.ApexTextStyles
 
+private enum class ReviewStage { SUMMARY, WALKTHROUGH }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameReviewScreen(
     uiState: GameReviewUiState,
@@ -94,555 +103,868 @@ fun GameReviewScreen(
     onRevealDrillSolution: () -> Unit,
     onNextDrill: () -> Unit,
     onFlip: () -> Unit,
+    onOpenAnalysis: (gameId: Long, ply: Int) -> Unit = { _, _ -> },
+    onNewGame: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Review Board, 1 = Full Report
+    var stage by remember(uiState.game?.id) { mutableStateOf(ReviewStage.SUMMARY) }
+    var showExpandedExplain by remember(uiState.selectedPlyIndex) { mutableStateOf(false) }
+    var showSkillsSheet by remember { mutableStateOf(false) }
+
+    val report = uiState.report
+    val skills = uiState.skillsSummary
+    val gameId = uiState.game?.id
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ApexColors.Background)
+            .background(Brush.verticalGradient(listOf(Color(0xFF282623), Color(0xFF1F1D1B))))
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Header Bar
+        // Unified Top Header Bar: Back | Game Review | 🔍 Analysis Jump | Flip
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ApexColors.TextPrimary)
+            IconButton(
+                onClick = {
+                    when {
+                        uiState.retryDrill.active -> onExitRetryDrill()
+                        stage == ReviewStage.WALKTHROUGH -> stage = ReviewStage.SUMMARY
+                        else -> onBack()
+                    }
                 }
-                Column {
-                    Text(
-                        text = uiState.game?.let { "${it.whiteName} vs ${it.blackName}" } ?: "Game Review",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ApexColors.TextPrimary
-                    )
-                    val openingLine = listOfNotNull(uiState.report?.openingEco, uiState.report?.openingName)
-                        .joinToString(" · ")
-                    if (openingLine.isNotBlank()) {
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
+            }
+
+            Text(
+                text = if (uiState.retryDrill.active) "Retry Mistakes" else "Game Review",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (gameId != null && report != null) {
+                    IconButton(onClick = { onOpenAnalysis(gameId, uiState.selectedPlyIndex) }) {
+                        Icon(Icons.Rounded.Search, "Open in Analysis", tint = Color.White)
+                    }
+                }
+                IconButton(onClick = onFlip) {
+                    Icon(Icons.Rounded.SwapVert, "Flip Board", tint = ApexColors.TextSecondary)
+                }
+            }
+        }
+
+        // Analyzing Progress State
+        if (uiState.isAnalyzing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                DepthCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    accentGlow = ApexColors.EmeraldPrimary
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        CoachAvatarIllustration(size = 64.dp)
+                        Text("Apex AI is reviewing your game...", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                        LinearProgressIndicator(
+                            progress = { uiState.progress.fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = ApexColors.EmeraldPrimary,
+                            trackColor = ApexColors.SurfaceBright
+                        )
                         Text(
-                            text = openingLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ApexColors.EmeraldPrimary
+                            text = "Move ${uiState.progress.completedPlies} / ${uiState.progress.totalPlies} · ${uiState.progress.currentMoveSan}",
+                            style = ApexTextStyles.TabularMove,
+                            color = ApexColors.TextSecondary
                         )
                     }
                 }
             }
-            Row {
-                IconButton(onClick = onFlip) {
-                    Icon(Icons.Rounded.SwapVert, "Flip", tint = ApexColors.TextSecondary)
+            return@Column
+        }
+
+        if (report == null) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Tactile3DButton(onClick = { onRunReview(uiState.selectedSpeed) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Run Apex AI Game Review", color = Color.White, fontWeight = FontWeight.ExtraBold)
                 }
-                if (uiState.game != null) {
-                    IconButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Apex Chess PGN", uiState.game.pgn))
-                        Toast.makeText(context, "PGN copied to clipboard", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Rounded.ContentCopy, "Copy PGN", tint = ApexColors.TextSecondary)
-                    }
+            }
+            return@Column
+        }
+
+        // Retry Mistakes Interactive Drill Mode (100% preserved!)
+        if (uiState.retryDrill.active) {
+            RetryMistakesView(
+                uiState = uiState,
+                settings = settings,
+                onSubmitDrillMove = onSubmitDrillMove,
+                onRevealDrillSolution = onRevealDrillSolution,
+                onNextDrill = onNextDrill,
+                onExitRetryDrill = onExitRetryDrill
+            )
+            return@Column
+        }
+
+        // Animated Transition between Stage 1 (Summary Report) and Stage 2 (Guided Walkthrough)
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = {
+                (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { if (targetState == ReviewStage.WALKTHROUGH) it / 4 else -it / 4 } +
+                    fadeIn(tween(180)))
+                    .togetherWith(fadeOut(tween(140)))
+            },
+            modifier = Modifier.weight(1f),
+            label = "reviewStage"
+        ) { currentStage ->
+            when (currentStage) {
+                ReviewStage.SUMMARY -> {
+                    SummaryReportStage(
+                        uiState = uiState,
+                        report = report,
+                        skills = skills,
+                        onSelectPlyJumpToWalkthrough = { ply ->
+                            onSelectPly(ply)
+                            stage = ReviewStage.WALKTHROUGH
+                        },
+                        onStartWalkthrough = {
+                            if (uiState.selectedPlyIndex <= 0 && report.plies.isNotEmpty()) {
+                                onSelectPly(1)
+                            }
+                            stage = ReviewStage.WALKTHROUGH
+                        },
+                        onStartRetryDrill = onStartRetryDrill,
+                        onOpenSkillsSheet = { showSkillsSheet = true }
+                    )
+                }
+
+                ReviewStage.WALKTHROUGH -> {
+                    GuidedWalkthroughStage(
+                        uiState = uiState,
+                        report = report,
+                        skills = skills,
+                        settings = settings,
+                        showExpandedExplain = showExpandedExplain,
+                        onToggleExplain = { showExpandedExplain = !showExpandedExplain },
+                        onSelectPly = onSelectPly,
+                        onPreviewBestLine = onPreviewBestLine,
+                        onOpenSkillsSheet = { showSkillsSheet = true },
+                        onNewGame = onNewGame
+                    )
                 }
             }
         }
+    }
 
-        // Analyzing Progress Card
-        if (uiState.isAnalyzing) {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
+    if (showSkillsSheet && skills != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSkillsSheet = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF23211E),
+            contentColor = ApexColors.TextPrimary
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, ApexColors.EmeraldPrimary.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 20.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Star, null, tint = ApexColors.SkyGreat, modifier = Modifier.size(24.dp))
+                    Text(
+                        text = "Skills Earned (+${skills.totalSkillsEarned})",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                if (skills.categories.isEmpty()) {
+                    Text("Complete strong tactical moves, captures, and castling to earn Skills in Game Review!", color = ApexColors.TextSecondary)
+                } else {
+                    for (cat in skills.categories) {
+                        val accent = Color(cat.category.accentHex)
+                        DepthCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 12.dp, accentGlow = accent) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(cat.category.title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text(cat.category.description, style = MaterialTheme.typography.labelSmall, color = ApexColors.TextSecondary)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = accent.copy(alpha = 0.22f)
+                                ) {
+                                    Text(
+                                        text = "+${cat.count}",
+                                        style = ApexTextStyles.TabularStat,
+                                        color = accent,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Tactile3DButton(onClick = { showSkillsSheet = false }, modifier = Modifier.fillMaxWidth(), height = 46.dp) {
+                    Text("Done", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * STAGE 1: Post-Game Summary Report (Coach bubble, Advantage Graph, Player Accuracy tiles,
+ * Skills +N ★, Move Classification Table, and 3D green Start Review CTA).
+ */
+@Composable
+private fun SummaryReportStage(
+    uiState: GameReviewUiState,
+    report: GameReviewReport,
+    skills: GameSkillsSummary?,
+    onSelectPlyJumpToWalkthrough: (Int) -> Unit,
+    onStartWalkthrough: () -> Unit,
+    onStartRetryDrill: () -> Unit,
+    onOpenSkillsSheet: () -> Unit
+) {
+    val whiteName = uiState.game?.whiteName ?: "White"
+    val blackName = uiState.game?.blackName ?: "Black"
+    val playerAcc = if (uiState.focusColor == PieceColor.WHITE) report.whiteAccuracy else report.blackAccuracy
+    val summaryQuote = when {
+        playerAcc >= 92.0 -> "Outstanding precision! You controlled the key moments and converted cleanly."
+        playerAcc >= 80.0 -> "Good job grabbing an advantage and playing accurate chess throughout."
+        playerAcc >= 65.0 -> "A competitive battle with sharp moments—let's step through the turning points."
+        else -> "Great learning game! Walking through your mistakes will sharpen your tactical eye."
+    }
+
+    val errorCount = report.plies.count { it.moverColor == uiState.focusColor && it.classification.isKeyError }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Coach Summary Bubble
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CoachAvatarIllustration(size = 56.dp)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF5F4F0),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "Apex AI is reviewing your game...",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ApexColors.TextPrimary
-                    )
-                    Text(
-                        text = if (uiState.progress.totalPlies > 0) {
-                            "Move ${uiState.progress.completedPlies} / ${uiState.progress.totalPlies} ${uiState.progress.currentMoveSan}"
-                        } else {
-                            "Preparing NNUE MultiPV analysis..."
-                        },
+                        text = summaryQuote,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = ApexColors.EmeraldPrimary
-                    )
-                    LinearProgressIndicator(
-                        progress = { uiState.progress.fraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = ApexColors.EmeraldPrimary,
-                        trackColor = ApexColors.SurfaceBright
+                        color = Color(0xFF22201D),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
             }
-            return@Column
-        }
 
-        val report = uiState.report
-        if (report == null) {
-            Text(
-                text = uiState.errorMessage ?: "Loading game review...",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ApexColors.TextSecondary,
-                modifier = Modifier.padding(16.dp)
-            )
-            return@Column
-        }
-
-        // Compact Accuracy Strip + Mode Switcher
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AccuracyMiniCard(
-                label = uiState.game?.whiteName ?: "White",
-                accuracy = report.whiteAccuracy,
-                estElo = report.whiteEstimatedElo,
-                isWhite = true,
-                modifier = Modifier.weight(1f)
-            )
-            AccuracyMiniCard(
-                label = uiState.game?.blackName ?: "Black",
-                accuracy = report.blackAccuracy,
-                estElo = report.blackEstimatedElo,
-                isWhite = false,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Tabs: Walkthrough Board vs Full Report
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = activeTab == 0 && !uiState.retryDrill.active,
-                onClick = { onExitRetryDrill(); activeTab = 0 },
-                label = { Text("Coach Walkthrough") }
-            )
-            FilterChip(
-                selected = activeTab == 1 && !uiState.retryDrill.active,
-                onClick = { onExitRetryDrill(); activeTab = 1 },
-                label = { Text("Report & Stats") }
-            )
-            FilterChip(
-                selected = uiState.retryDrill.active,
-                onClick = { onStartRetryDrill() },
-                label = { Text("Retry Mistakes") },
-                leadingIcon = { Icon(Icons.Rounded.FitnessCenter, null, Modifier.size(16.dp)) }
-            )
-        }
-
-        if (uiState.errorMessage != null) {
-            Text(
-                text = uiState.errorMessage,
-                style = MaterialTheme.typography.labelSmall,
-                color = ApexColors.GoldAccent
-            )
-        }
-
-        if (activeTab == 1 && !uiState.retryDrill.active) {
-            // FULL REPORT VIEW
+            // Interactive Advantage Timeline Graph
             AdvantageEvalGraph(
                 whiteEpSeries = report.plies.map { it.whiteEpAfter },
                 selectedPlyIndex = uiState.selectedPlyIndex,
                 classifications = report.plies.map { it.classification },
-                onSelectPly = { ply -> onSelectPly(ply); activeTab = 0 },
-                modifier = Modifier.height(110.dp)
+                onSelectPly = onSelectPlyJumpToWalkthrough,
+                modifier = Modifier.height(78.dp)
             )
 
-            ClassificationSummaryCard(
-                report = report,
-                whiteName = uiState.game?.whiteName ?: "White",
-                blackName = uiState.game?.blackName ?: "Black"
-            )
-
-            // Re-run at different depth speed
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, ApexColors.Border, RoundedCornerShape(14.dp))
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Re-Analyze Depth Preset",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ApexColors.TextSecondary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (speed in ReviewSpeed.entries) {
-                            OutlinedButton(
-                                onClick = { onRunReview(speed) },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Refresh, null, Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("${speed.label} (d${speed.depth})", maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // INTERACTIVE REVIEW BOARD OR RETRY DRILL
-            val currentPly = uiState.currentPly
-            val whiteScore = currentPly?.scoreAfterForWhite ?: EngineScore.EQUAL
-            val lastMove = remember(currentPly, uiState.retryDrill.active) {
-                if (uiState.retryDrill.active || currentPly == null) null
-                else MoveGenerator.findMoveByUci(FenCodec.parse(currentPly.fenBefore), currentPly.uciMove)
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    VerticalEvalBar(
-                        score = whiteScore,
-                        wdl = currentPly?.wdlAfterForWhite,
-                        isWhiteToMove = true, // whiteScore is already White perspective
-                        flipped = uiState.flipped,
-                        modifier = Modifier.fillMaxHeight()
-                    )
-                    ChessBoardCanvas(
-                        board = uiState.displayedBoard,
-                        flipped = uiState.flipped,
-                        interactive = uiState.retryDrill.active && !uiState.retryDrill.solved,
-                        palette = settings.boardPalette,
-                        showCoordinates = settings.showCoordinates,
-                        showLegalMoves = settings.showLegalMoves,
-                        autoQueen = settings.autoQueen,
-                        hapticsEnabled = settings.hapticsEnabled,
-                        cornerRadius = 0.dp,
-                        lastMoveFrom = lastMove?.from,
-                        lastMoveTo = lastMove?.to,
-                        arrows = uiState.activeArrows,
-                        badge = uiState.activeBadge,
-                        onMoveSelected = { move ->
-                            if (uiState.retryDrill.active) onSubmitDrillMove(move)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            if (uiState.retryDrill.active) {
-                RetryDrillPanel(
-                    drill = uiState.retryDrill,
-                    onReveal = onRevealDrillSolution,
-                    onNext = onNextDrill,
-                    onExit = onExitRetryDrill
-                )
-            } else {
-                // Interactive Eval Graph Scrubber
-                AdvantageEvalGraph(
-                    whiteEpSeries = report.plies.map { it.whiteEpAfter },
-                    selectedPlyIndex = uiState.selectedPlyIndex,
-                    classifications = report.plies.map { it.classification },
-                    onSelectPly = onSelectPly,
-                    modifier = Modifier.height(64.dp)
-                )
-
-                // Coach Narration Card for Selected Ply
-                val accent = currentPly?.let { Color(it.classification.colorHex) } ?: ApexColors.EmeraldPrimary
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(shape = CircleShape, color = accent.copy(alpha = 0.22f)) {
-                                    Text(
-                                        text = currentPly?.classification?.symbol ?: "★",
-                                        color = accent,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Text(
-                                    text = currentPly?.coachHeadline ?: "Starting Position",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = ApexColors.TextPrimary
-                                )
-                            }
-                            if (currentPly != null) {
-                                Text(
-                                    text = currentPly.scoreAfterForWhite.formatDisplay(isWhiteToMove = true),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = ApexColors.TextSecondary
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = currentPly?.coachExplanation
-                                ?: "Step through the game or tap Key Moment to inspect turning points.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ApexColors.TextSecondary
-                        )
-
-                        if (currentPly != null && currentPly.bestMoveSan != null && currentPly.bestMoveUci != currentPly.uciMove) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = onPreviewBestLine,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Show Best (${currentPly.bestMoveSan})")
-                                }
-                                OutlinedButton(
-                                    onClick = onNextKeyMoment,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(Icons.Rounded.FastForward, null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Key Moment")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Playback Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ApexColors.Surface)
-                        .border(1.dp, ApexColors.Border, RoundedCornerShape(12.dp))
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { onSelectPly(0) }) {
-                        Icon(Icons.Rounded.SkipPrevious, "Start", tint = ApexColors.TextPrimary)
-                    }
-                    IconButton(onClick = { onSelectPly(uiState.selectedPlyIndex - 1) }) {
-                        Icon(Icons.AutoMirrored.Rounded.NavigateBefore, "Prev", tint = ApexColors.TextPrimary)
-                    }
-                    IconButton(onClick = onToggleAutoPlay) {
-                        Icon(
-                            if (uiState.isAutoPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            "Auto-Play",
-                            tint = ApexColors.EmeraldPrimary
-                        )
-                    }
-                    IconButton(onClick = { onSelectPly(uiState.selectedPlyIndex + 1) }) {
-                        Icon(Icons.AutoMirrored.Rounded.NavigateNext, "Next", tint = ApexColors.TextPrimary)
-                    }
-                    IconButton(onClick = { onSelectPly(report.plies.size) }) {
-                        Icon(Icons.Rounded.SkipNext, "End", tint = ApexColors.TextPrimary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccuracyMiniCard(
-    label: String,
-    accuracy: Double,
-    estElo: Int,
-    isWhite: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
-        modifier = modifier.border(1.dp, ApexColors.Border, RoundedCornerShape(12.dp))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(if (isWhite) ApexColors.EvalBarWhite else ApexColors.EvalBarBlack)
-                            .border(1.dp, ApexColors.Border, CircleShape)
-                    )
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = ApexColors.TextPrimary, maxLines = 1)
-                }
-                Text("Est. $estElo Elo", style = MaterialTheme.typography.labelSmall, color = ApexColors.TextMuted)
-            }
-            Text(
-                text = String.format("%.1f%%", accuracy),
-                style = com.apexchess.app.ui.theme.ApexTextStyles.TabularStat,
-                color = if (accuracy >= 80.0) ApexColors.EmeraldPrimary else ApexColors.GoldAccent
-            )
-        }
-    }
-}
-
-@Composable
-private fun ClassificationSummaryCard(
-    report: GameReviewReport,
-    whiteName: String,
-    blackName: String
-) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, ApexColors.Border, RoundedCornerShape(16.dp))
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(whiteName, style = MaterialTheme.typography.labelLarge, color = ApexColors.TextPrimary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                Text("Category", style = MaterialTheme.typography.labelSmall, color = ApexColors.TextMuted, modifier = Modifier.weight(1.4f), textAlign = TextAlign.Center)
-                Text(blackName, style = MaterialTheme.typography.labelLarge, color = ApexColors.TextPrimary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            }
-            for (cat in MoveClassification.entries) {
-                val wCount = report.whiteCounts[cat] ?: 0
-                val bCount = report.blackCounts[cat] ?: 0
-                val cColor = Color(cat.colorHex)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "$wCount",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (wCount > 0) cColor else ApexColors.TextMuted,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center
-                    )
-                    Row(
-                        modifier = Modifier.weight(1.4f),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(cColor.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(cat.symbol, style = MaterialTheme.typography.labelSmall, color = cColor, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Text(cat.label, style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary)
-                    }
-                    Text(
-                        text = "$bCount",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (bCount > 0) cColor else ApexColors.TextMuted,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RetryDrillPanel(
-    drill: RetryDrillState,
-    onReveal: () -> Unit,
-    onNext: () -> Unit,
-    onExit: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                1.dp,
-                if (drill.solved) ApexColors.EmeraldPrimary else ApexColors.GoldAccent,
-                RoundedCornerShape(16.dp)
-            )
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Retry Mistake ${drill.currentDrillIdx + 1} of ${drill.targetPlies.size}",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (drill.solved) ApexColors.EmeraldPrimary else ApexColors.GoldAccent
-            )
-            Text(
-                text = drill.attemptMessage ?: "Play the strongest move directly on the board.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = ApexColors.TextPrimary
-            )
+            // Side-by-Side Players & Large Accuracy % Tiles
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!drill.solved) {
-                    OutlinedButton(onClick = onReveal, modifier = Modifier.weight(1f)) {
-                        Text("Show Solution")
+                Column(modifier = Modifier.weight(0.75f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                    Text("Players", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
+                    Text("Accuracy", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
+                }
+
+                // White Side Tile
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(whiteName, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFE7E6E2))
+                            .border(2.dp, ApexColors.EmeraldPrimary, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ApexBrandMark(modifier = Modifier.size(34.dp))
                     }
-                } else {
-                    Button(
-                        onClick = onNext,
-                        colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
-                        modifier = Modifier.weight(1.2f)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF3F2EE),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            if (drill.currentDrillIdx + 1 >= drill.targetPlies.size) "Finish Drill" else "Next Mistake →",
-                            color = Color(0xFF052E16),
-                            fontWeight = FontWeight.Bold
+                            text = String.format("%.1f", report.whiteAccuracy),
+                            style = ApexTextStyles.TabularStat,
+                            fontSize = 20.sp,
+                            color = Color(0xFF22201D),
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
                         )
                     }
                 }
-                OutlinedButton(onClick = onExit, modifier = Modifier.weight(0.8f)) {
-                    Text("Exit")
+
+                // Black Side Tile
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(blackName, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF33302C))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CoachAvatarIllustration(size = 46.dp)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF3A3733),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = String.format("%.1f", report.blackAccuracy),
+                            style = ApexTextStyles.TabularStat,
+                            fontSize = 20.sp,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
                 }
+            }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+            // Skills Earned Row (+N ★)
+            if (skills != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenSkillsSheet)
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Skills", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.75f))
+                    Text(
+                        text = "+${skills.totalSkillsEarned}",
+                        style = ApexTextStyles.TabularStat,
+                        color = ApexColors.SkyGreat,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(ApexColors.SkyGreat),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Star, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            }
+
+            // Aligned Move Classification Table (Best / Excellent / Good / Inaccuracy / Mistake / Miss / Blunder)
+            val rows = listOf(
+                MoveClassification.BRILLIANT,
+                MoveClassification.GREAT,
+                MoveClassification.BEST,
+                MoveClassification.EXCELLENT,
+                MoveClassification.GOOD,
+                MoveClassification.INACCURACY,
+                MoveClassification.MISTAKE,
+                MoveClassification.MISS,
+                MoveClassification.BLUNDER
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (cls in rows) {
+                    val wCount = report.whiteCounts[cls] ?: 0
+                    val bCount = report.blackCounts[cls] ?: 0
+                    if ((cls == MoveClassification.BRILLIANT || cls == MoveClassification.GREAT) && wCount == 0 && bCount == 0) {
+                        continue
+                    }
+                    val color = Color(cls.colorHex)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = cls.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ApexColors.TextPrimary,
+                            modifier = Modifier.weight(0.95f)
+                        )
+                        Text(
+                            text = "$wCount",
+                            style = ApexTextStyles.TabularStat,
+                            color = color,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(0.7f)
+                        )
+                        Box(modifier = Modifier.weight(0.6f), contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(color),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(cls.symbol, color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        Text(
+                            text = "$bCount",
+                            style = ApexTextStyles.TabularStat,
+                            color = color,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(0.7f)
+                        )
+                    }
+                }
+            }
+
+            // Preserved Retry Mistakes Drill Shortcut
+            if (errorCount > 0) {
+                Spacer(Modifier.height(4.dp))
+                TactileSecondaryButton(
+                    onClick = onStartRetryDrill,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 46.dp
+                ) {
+                    Icon(Icons.Rounded.FitnessCenter, null, tint = ApexColors.GoldAccent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Retry $errorCount Mistake${if (errorCount == 1) "" else "s"}", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Sticky 3D Matte-Green "Start Review" CTA at Bottom
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF1F1D1B).copy(alpha = 0.96f))))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Tactile3DButton(
+                onClick = onStartWalkthrough,
+                modifier = Modifier.fillMaxWidth(),
+                height = 54.dp
+            ) {
+                Text("Start Review", fontSize = 19.sp, color = Color.White, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+/**
+ * STAGE 2: Step-by-Step Guided Walkthrough matching the coaching reference video:
+ * Coach speech bubble (classification + Figurine SAN + result/eval pill), interactive board,
+ * animated Skill Progress Bar ("Captures 2/5"), move strip, and Explain | Best | Skills | Next/New Game bar.
+ */
+@Composable
+private fun GuidedWalkthroughStage(
+    uiState: GameReviewUiState,
+    report: GameReviewReport,
+    skills: GameSkillsSummary?,
+    settings: AppSettings,
+    showExpandedExplain: Boolean,
+    onToggleExplain: () -> Unit,
+    onSelectPly: (Int) -> Unit,
+    onPreviewBestLine: () -> Unit,
+    onOpenSkillsSheet: () -> Unit,
+    onNewGame: () -> Unit
+) {
+    val ply = uiState.currentPly
+    val totalPlies = report.plies.size
+    val isLastPly = uiState.selectedPlyIndex >= totalPlies && totalPlies > 0
+    val skillMilestone = ply?.let { skills?.plySkillTag?.get(it.plyIndex) }
+    val lastMove = ply?.let { p ->
+        val before = com.apexchess.app.core.chess.FenCodec.parse(p.fenBefore)
+        MoveGenerator.findMoveByUci(before, p.uciMove)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.SpaceEvenly
+        ) {
+            // Illustrated Coach Commentary Bubble
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CoachAvatarIllustration(size = 54.dp)
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFF5F4F0),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (ply != null) {
+                            val badgeColor = Color(ply.classification.colorHex)
+                            val displaySan = if (settings.useFigurineNotation) SanFormatter.toFigurineSan(ply.sanMove) else ply.sanMove
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(badgeColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(ply.classification.symbol, color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                    Text(
+                                        text = "$displaySan is ${ply.classification.label.lowercase()}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color(0xFF1F1D1A),
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFE5E3DD)
+                                ) {
+                                    Text(
+                                        text = if (isLastPly && !uiState.game?.result.isNullOrBlank()) {
+                                            uiState.game!!.result
+                                        } else {
+                                            ply.scoreAfterForWhite.formatDisplay(isWhiteToMove = true)
+                                        },
+                                        style = ApexTextStyles.TabularMove,
+                                        color = Color(0xFF262421),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = ply.coachExplanation,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF2C2A27),
+                                maxLines = if (showExpandedExplain) 6 else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = "Starting position — tap Next to walk through the game move by move.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF262421)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Board + Vertical Eval Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VerticalEvalBar(
+                    score = ply?.scoreAfterForWhite ?: com.apexchess.app.core.engine.EngineScore.EQUAL,
+                    wdl = ply?.wdlAfterForWhite,
+                    isWhiteToMove = true,
+                    flipped = uiState.flipped,
+                    modifier = Modifier.height(340.dp)
+                )
+                ChessBoardCanvas(
+                    board = uiState.displayedBoard,
+                    flipped = uiState.flipped,
+                    interactive = false,
+                    palette = settings.boardPalette,
+                    showCoordinates = settings.showCoordinates,
+                    showLegalMoves = false,
+                    showMoveTrails = settings.showMoveTrails,
+                    lastMoveFrom = lastMove?.from,
+                    lastMoveTo = lastMove?.to,
+                    arrows = uiState.activeArrows,
+                    badge = uiState.activeBadge,
+                    onMoveSelected = {},
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Animated Skill Progress Meter (e.g. "Captures  2/5") OR Scrollable Move Strip
+            if (skillMilestone != null) {
+                val targetFrac = skillMilestone.earnedSoFar.toFloat() / skillMilestone.totalInCategory.coerceAtLeast(1)
+                val animFrac by animateFloatAsState(
+                    targetValue = targetFrac,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+                    label = "skillMeter"
+                )
+                val accent = Color(skillMilestone.category.accentHex)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = skillMilestone.category.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "${skillMilestone.earnedSoFar}/${skillMilestone.totalInCategory}",
+                            style = ApexTextStyles.TabularMove,
+                            color = accent,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { animFrac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)),
+                        color = accent,
+                        trackColor = Color(0xFF3A3733)
+                    )
+                }
+            } else {
+                CompactMoveStrip(
+                    sanMoves = report.plies.map { it.sanMove },
+                    selectedPly = uiState.selectedPlyIndex,
+                    openingLabel = report.openingName,
+                    useFigurineNotation = settings.useFigurineNotation,
+                    onSelectPly = onSelectPly
+                )
+            }
+        }
+
+        // Bottom Walkthrough Control Bar: Explain | Best | Skills | [Next / New Game]
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ApexColors.Surface)
+        ) {
+            HorizontalDivider(color = ApexColors.Border)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                WalkthroughMiniButton(
+                    icon = Icons.Rounded.Lightbulb,
+                    label = "Explain",
+                    active = showExpandedExplain,
+                    onClick = onToggleExplain,
+                    modifier = Modifier.weight(0.75f)
+                )
+                WalkthroughMiniButton(
+                    icon = Icons.Rounded.PlayArrow,
+                    label = "Best",
+                    active = false,
+                    onClick = onPreviewBestLine,
+                    modifier = Modifier.weight(0.75f)
+                )
+                WalkthroughMiniButton(
+                    icon = Icons.Rounded.Star,
+                    label = "Skills",
+                    active = false,
+                    onClick = onOpenSkillsSheet,
+                    modifier = Modifier.weight(0.75f)
+                )
+                Tactile3DButton(
+                    onClick = {
+                        if (isLastPly) onNewGame()
+                        else onSelectPly((uiState.selectedPlyIndex + 1).coerceAtMost(totalPlies))
+                    },
+                    height = 48.dp,
+                    cornerRadius = 10.dp,
+                    modifier = Modifier.weight(1.55f)
+                ) {
+                    Text(
+                        text = if (isLastPly) "New Game" else "Next",
+                        fontSize = 17.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WalkthroughMiniButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint = if (active) ApexColors.EmeraldPrimary else ApexColors.TextSecondary
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+    }
+}
+
+@Composable
+private fun RetryMistakesView(
+    uiState: GameReviewUiState,
+    settings: AppSettings,
+    onSubmitDrillMove: (ChessMove) -> Unit,
+    onRevealDrillSolution: () -> Unit,
+    onNextDrill: () -> Unit,
+    onExitRetryDrill: () -> Unit
+) {
+    val drill = uiState.retryDrill
+    val target = drill.currentTarget
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DepthCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp, accentGlow = ApexColors.GoldAccent) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Mistake ${drill.currentDrillIdx + 1} / ${drill.targetPlies.size}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ApexColors.GoldAccent,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = drill.attemptMessage ?: "You played ${target?.sanMove ?: "?"}. Find a stronger move!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White
+                )
+            }
+        }
+
+        ChessBoardCanvas(
+            board = uiState.displayedBoard,
+            flipped = uiState.flipped,
+            interactive = !drill.solved,
+            palette = settings.boardPalette,
+            showCoordinates = settings.showCoordinates,
+            showLegalMoves = settings.showLegalMoves,
+            showMoveTrails = settings.showMoveTrails,
+            arrows = uiState.activeArrows,
+            onMoveSelected = onSubmitDrillMove,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onRevealDrillSolution, modifier = Modifier.weight(1f)) {
+                Text("Show Best")
+            }
+            Tactile3DButton(
+                onClick = {
+                    if (drill.currentDrillIdx + 1 < drill.targetPlies.size) onNextDrill() else onExitRetryDrill()
+                },
+                height = 46.dp,
+                modifier = Modifier.weight(1.2f)
+            ) {
+                Text(
+                    text = if (drill.currentDrillIdx + 1 < drill.targetPlies.size) "Next Mistake" else "Finish Drills",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

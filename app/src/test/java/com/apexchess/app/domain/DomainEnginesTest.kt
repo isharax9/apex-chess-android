@@ -161,4 +161,23 @@ class DomainEnginesTest {
         assertTrue("Novice should pick suboptimal moves often, got $noviceSuboptimal", noviceSuboptimal >= 15)
         assertTrue("Casual 1280 should favor top moves, got $casualTop", casualTop >= 80)
     }
+
+    @Test
+    fun coachEngine_detectsOpponentThreatsAndGeneratesReplyComment() {
+        val coach = com.apexchess.app.domain.coach.CoachEngine(com.apexchess.app.core.chess.OpeningBook(emptyList()))
+        // Black bishop on f5 attacks undefended White knight on c2
+        val board = FenCodec.parse("4k3/8/8/5b2/8/8/2N5/4K3 w - - 0 1")
+        val threats = coach.detectOpponentThreats(board, com.apexchess.app.core.chess.PieceColor.WHITE)
+        assertTrue("Expected red threat arrow from f5 to c2", threats.any {
+            it.from == com.apexchess.app.core.chess.Squares.fromAlgebraic("f5") &&
+                it.to == com.apexchess.app.core.chess.Squares.fromAlgebraic("c2")
+        })
+
+        // Castling commentary
+        val castleBoard = FenCodec.parse("r3k2r/8/8/8/8/8/8/4K3 b kq - 0 1")
+        val castleMove = MoveGenerator.findMoveByUci(castleBoard, "e8g8")!!
+        val afterCastle = MoveGenerator.applyMove(castleBoard, castleMove)
+        val comment = coach.generateCoachReplyComment(castleBoard, castleMove, afterCastle)
+        assertTrue(comment.contains("safe", ignoreCase = true))
+    }
 }

@@ -17,6 +17,8 @@ import com.apexchess.app.data.local.GameEntity
 import com.apexchess.app.domain.coach.ArrowStyle
 import com.apexchess.app.domain.coach.BoardArrow
 import com.apexchess.app.domain.review.GameReviewReport
+import com.apexchess.app.domain.review.GameSkillsAnalyzer
+import com.apexchess.app.domain.review.GameSkillsSummary
 import com.apexchess.app.domain.review.MoveClassification
 import com.apexchess.app.domain.review.MoveClassifier
 import com.apexchess.app.domain.review.PlyReview
@@ -115,6 +117,12 @@ data class GameReviewUiState(
             val m = MoveGenerator.findMoveByUci(before, ply.uciMove) ?: return null
             return SquareBadge(m.to, ply.classification)
         }
+
+    val focusColor: PieceColor
+        get() = if (game?.playerColor == PieceColor.BLACK.name) PieceColor.BLACK else PieceColor.WHITE
+
+    val skillsSummary: GameSkillsSummary?
+        get() = report?.let { GameSkillsAnalyzer.analyze(it, focusColor) }
 }
 
 class GameReviewViewModel(

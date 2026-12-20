@@ -13,6 +13,7 @@ import com.apexchess.app.domain.bots.BotMoveSelector
 import com.apexchess.app.domain.coach.CoachEngine
 import com.apexchess.app.domain.puzzles.PuzzleEngine
 import com.apexchess.app.domain.review.GameReviewPipeline
+import com.apexchess.app.ui.audio.CoachVoiceSpeaker
 import com.apexchess.app.ui.audio.SoundEffectsPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,8 @@ class ApexChessApplication : Application() {
         private set
     lateinit var soundPlayer: SoundEffectsPlayer
         private set
+    lateinit var coachVoiceSpeaker: CoachVoiceSpeaker
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +68,7 @@ class ApexChessApplication : Application() {
         coachEngine = CoachEngine(openingBook)
         reviewPipeline = GameReviewPipeline(stockfishService, openingBook, coachEngine)
         soundPlayer = SoundEffectsPlayer(this)
+        coachVoiceSpeaker = CoachVoiceSpeaker(this)
 
         // Ensure default local profile exists & warm up Stockfish NNUE extraction in background
         appScope.launch {
@@ -86,6 +90,7 @@ class ApexChessApplication : Application() {
     }
 
     override fun onTerminate() {
+        coachVoiceSpeaker.shutdown()
         stockfishService.shutdown()
         super.onTerminate()
     }

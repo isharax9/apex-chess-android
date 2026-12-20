@@ -3,6 +3,8 @@ package com.apexchess.app.ui.components
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -110,10 +112,39 @@ fun ChessBoardCanvas(
     // Track drag-dropped moves so they land crisply without re-sliding from origin
     var skipAnimationMovePair by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
-    // Smooth ~165ms ease-out piece animation for tap moves, engine moves, and history stepping
+    // Smooth 120Hz piece glide + animated arrow growth + spring-pop classification badges
     val moveAnimProgress = remember { Animatable(1f) }
+    val arrowAnimProgress = remember { Animatable(1f) }
+    val badgePopScale = remember { Animatable(1f) }
     var animatingFrom by remember { mutableStateOf<Int?>(null) }
     var animatingTo by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(arrows) {
+        if (arrows.isEmpty()) {
+            arrowAnimProgress.snapTo(1f)
+        } else {
+            arrowAnimProgress.snapTo(0f)
+            arrowAnimProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    LaunchedEffect(badge?.square, badge?.classification) {
+        if (badge == null) {
+            badgePopScale.snapTo(0f)
+        } else {
+            badgePopScale.snapTo(0.2f)
+            badgePopScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.48f,
+                    stiffness = 460f
+                )
+            )
+        }
+    }
 
     LaunchedEffect(board.zobristHash, lastMoveFrom, lastMoveTo) {
         if (lastMoveFrom != null && lastMoveTo != null && board.pieceAt(lastMoveTo) != null) {
@@ -418,18 +449,34 @@ fun ChessBoardCanvas(
                             cap = StrokeCap.Round
                         )
                     }
-                    drawPiece(movingPiece, currentTl, sqPx)
+                    // Subtle 120Hz physical move lift arc (piece rises slightly mid-flight & casts soft shadow)
+                    val liftFactor = 1f + (sin(t * Math.PI).toFloat() * 0.13f)
+                    val liftedPx = sqPx * liftFactor
+                    val liftOffset = (liftedPx - sqPx) / 2f
+                    if (t in 0.02f..0.98f) {
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.20f * sin(t * Math.PI).toFloat()),
+                            radius = sqPx * 0.36f,
+                            center = Offset(currentTl.x + sqPx / 2f, currentTl.y + sqPx * 0.62f)
+                        )
+                    }
+                    drawPiece(
+                        piece = movingPiece,
+                        topLeft = Offset(currentTl.x - liftOffset, currentTl.y - liftOffset - sqPx * 0.08f * sin(t * Math.PI).toFloat()),
+                        sizePx = liftedPx
+                    )
                 }
             }
 
-            // 6. Semi-transparent Stockfish best-move / threat / hint arrows
+            // 6. Animated Apex AI suggestion / threat / hint arrows (with 90-degree L-shaped knight arrows!)
+            val arrowT = arrowAnimProgress.value
             for (arrow in arrows) {
-                drawBoardArrow(arrow, flipped, sqPx)
+                drawBoardArrow(arrow, flipped, sqPx, arrowT)
             }
 
-            // 7. Move classification badge on destination square corner
-            if (badge != null && moveAnimProgress.value >= 0.85f) {
-                drawClassificationBadge(badge, flipped, sqPx)
+            // 7. Spring-pop move classification badge on destination square corner
+            if (badge != null && moveAnimProgress.value >= 0.80f && badgePopScale.value > 0.05f) {
+                drawClassificationBadge(badge, flipped, sqPx, badgePopScale.value)
             }
 
             // 7b. Floating Winner / Checkmate king callout badges when a game finishes
@@ -525,7 +572,13 @@ private fun squareCenter(sq: Int, flipped: Boolean, sqPx: Float): Offset {
     return Offset(tl.x + sqPx / 2f, tl.y + sqPx / 2f)
 }
 
-private fun DrawScope.drawBoardArrow(arrow: BoardArrow, flipped: Boolean, sqPx: Float) {
+private fun DrawScope.drawBoardArrow(
+    arrow: BoardArrow,
+    flipped: Boolean,
+    sqPx: Float,
+    animProgress: Float = 1f
+) {
+    val t = animProgress.coerceIn(0.01f, 1f)
     val start = squareCenter(arrow.from, flipped, sqPx)
     val end = squareCenter(arrow.to, flipped, sqPx)
     val dx = end.x - start.x
@@ -534,36 +587,97 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, flipped: Boolean, sqPx: 
     if (dist < 1f) return
 
     val color = when (arrow.style) {
-        ArrowStyle.BEST_MOVE -> Color(0xBB81B64C)
-        ArrowStyle.THREAT -> Color(0xBBCA3431)
-        ArrowStyle.HINT -> Color(0xBB5C8BB0)
-        ArrowStyle.USER -> Color(0xBBF0A500)
+        ArrowStyle.BEST_MOVE -> Color(0xCC81B64C)
+        ArrowStyle.THREAT -> Color(0xCCDC3F3B)
+        ArrowStyle.HINT -> Color(0xCC58B2DC)
+        ArrowStyle.USER -> Color(0xCCF0A500)
+    }
+
+    val df = kotlin.math.abs(Squares.fileOf(arrow.to) - Squares.fileOf(arrow.from))
+    val dr = kotlin.math.abs(Squares.rankOf(arrow.to) - Squares.rankOf(arrow.from))
+    val isKnightMove = (df == 1 && dr == 2) || (df == 2 && dr == 1)
+
+    val strokeW = sqPx * 0.165f
+    val headLen = sqPx * 0.36f
+    val headHalfWidth = sqPx * 0.24f
+
+    if (isKnightMove) {
+        // 90-degree L-shaped bent arrow: travel 2 squares first, then turn 90 degrees for the 1-square leg
+        val elbow = if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+            Offset(end.x, start.y)
+        } else {
+            Offset(start.x, end.y)
+        }
+        val leg1Len = hypot((elbow.x - start.x).toDouble(), (elbow.y - start.y).toDouble()).toFloat()
+        val leg2Len = hypot((end.x - elbow.x).toDouble(), (end.y - elbow.y).toDouble()).toFloat()
+        val totalLen = (leg1Len + leg2Len).coerceAtLeast(1f)
+        val drawnLen = totalLen * t
+
+        val leg2Angle = atan2((end.y - elbow.y).toDouble(), (end.x - elbow.x).toDouble())
+        val shaftEndFinal = Offset(
+            end.x - (headLen * 0.72f) * cos(leg2Angle).toFloat(),
+            end.y - (headLen * 0.72f) * sin(leg2Angle).toFloat()
+        )
+
+        if (drawnLen <= leg1Len) {
+            val f1 = (drawnLen / leg1Len.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val cur = Offset(start.x + (elbow.x - start.x) * f1, start.y + (elbow.y - start.y) * f1)
+            drawLine(color = color, start = start, end = cur, strokeWidth = strokeW, cap = StrokeCap.Round)
+        } else {
+            val rem = drawnLen - leg1Len
+            val f2 = (rem / leg2Len.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val curEnd = Offset(elbow.x + (shaftEndFinal.x - elbow.x) * f2, elbow.y + (shaftEndFinal.y - elbow.y) * f2)
+            val lPath = Path().apply {
+                moveTo(start.x, start.y)
+                lineTo(elbow.x, elbow.y)
+                lineTo(curEnd.x, curEnd.y)
+            }
+            drawPath(
+                path = lPath,
+                color = color,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            )
+            if (f2 > 0.35f) {
+                val tipCur = Offset(elbow.x + (end.x - elbow.x) * f2, elbow.y + (end.y - elbow.y) * f2)
+                drawArrowHead(tipCur, leg2Angle, headLen, headHalfWidth, color)
+            }
+        }
+        return
     }
 
     val angle = atan2(dy.toDouble(), dx.toDouble())
-    val headLen = sqPx * 0.35f
-    val headHalfWidth = sqPx * 0.22f
+    val curTip = Offset(start.x + dx * t, start.y + dy * t)
     val shaftEnd = Offset(
-        end.x - (headLen * 0.72f) * cos(angle).toFloat(),
-        end.y - (headLen * 0.72f) * sin(angle).toFloat()
+        curTip.x - (headLen * 0.72f) * cos(angle).toFloat(),
+        curTip.y - (headLen * 0.72f) * sin(angle).toFloat()
     )
 
     drawLine(
         color = color,
         start = start,
         end = shaftEnd,
-        strokeWidth = sqPx * 0.155f,
+        strokeWidth = strokeW,
         cap = StrokeCap.Round
     )
+    if (t > 0.22f) {
+        drawArrowHead(curTip, angle, headLen, headHalfWidth, color)
+    }
+}
 
-    val tip = end
+private fun DrawScope.drawArrowHead(
+    tip: Offset,
+    angle: Double,
+    headLen: Float,
+    headHalfWidth: Float,
+    color: Color
+) {
     val leftWing = Offset(
-        end.x - headLen * cos(angle).toFloat() + headHalfWidth * sin(angle).toFloat(),
-        end.y - headLen * sin(angle).toFloat() - headHalfWidth * cos(angle).toFloat()
+        tip.x - headLen * cos(angle).toFloat() + headHalfWidth * sin(angle).toFloat(),
+        tip.y - headLen * sin(angle).toFloat() - headHalfWidth * cos(angle).toFloat()
     )
     val rightWing = Offset(
-        end.x - headLen * cos(angle).toFloat() - headHalfWidth * sin(angle).toFloat(),
-        end.y - headLen * sin(angle).toFloat() + headHalfWidth * cos(angle).toFloat()
+        tip.x - headLen * cos(angle).toFloat() - headHalfWidth * sin(angle).toFloat(),
+        tip.y - headLen * sin(angle).toFloat() + headHalfWidth * cos(angle).toFloat()
     )
     val head = Path().apply {
         moveTo(tip.x, tip.y)
@@ -574,12 +688,19 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, flipped: Boolean, sqPx: 
     drawPath(head, color)
 }
 
-private fun DrawScope.drawClassificationBadge(badge: SquareBadge, flipped: Boolean, sqPx: Float) {
+private fun DrawScope.drawClassificationBadge(
+    badge: SquareBadge,
+    flipped: Boolean,
+    sqPx: Float,
+    popScale: Float = 1f
+) {
     val tl = squareTopLeft(badge.square, flipped, sqPx)
-    val radius = sqPx * 0.20f
-    val center = Offset(tl.x + sqPx - radius * 0.85f, tl.y + radius * 0.85f)
+    val baseRadius = sqPx * 0.20f
+    val radius = baseRadius * popScale
+    val center = Offset(tl.x + sqPx - baseRadius * 0.85f, tl.y + baseRadius * 0.85f)
     val bgColor = Color(badge.classification.colorHex)
 
+    drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = radius * 1.18f, center = Offset(center.x, center.y + 2f))
     drawCircle(color = Color(0xFFECEBE8), radius = radius * 1.12f, center = center)
     drawCircle(color = bgColor, radius = radius, center = center)
 

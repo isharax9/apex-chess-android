@@ -6,6 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -175,10 +181,43 @@ private fun ApexChessRoot(app: ApexChessApplication) {
             .fillMaxSize()
             .background(ApexColors.Background)
     ) {
+        val topRoutes = remember { LiquidNavTab.entries.map { it.route }.toSet() }
         NavHost(
             navController = navController,
             startDestination = LiquidNavTab.HOME.route,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                if (targetState.destination.route in topRoutes && initialState.destination.route in topRoutes) {
+                    fadeIn(animationSpec = tween(170, easing = FastOutSlowInEasing))
+                } else {
+                    slideInHorizontally(
+                        initialOffsetX = { (it * 0.14f).toInt() },
+                        animationSpec = tween(230, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                }
+            },
+            exitTransition = {
+                if (targetState.destination.route in topRoutes && initialState.destination.route in topRoutes) {
+                    fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
+                } else {
+                    slideOutHorizontally(
+                        targetOffsetX = { -(it * 0.08f).toInt() },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(170, easing = FastOutSlowInEasing))
+                }
+            },
+            popEnterTransition = {
+                slideInHorizontally(
+                    initialOffsetX = { -(it * 0.10f).toInt() },
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    targetOffsetX = { (it * 0.14f).toInt() },
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(170, easing = FastOutSlowInEasing))
+            }
         ) {
             // TAB 1: HOME HUB
             composable(LiquidNavTab.HOME.route) {
@@ -312,6 +351,43 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 )
             }
 
+            composable(
+                route = "analysis_game/{gameId}/{ply}",
+                arguments = listOf(
+                    navArgument("gameId") { type = NavType.LongType },
+                    navArgument("ply") { type = NavType.IntType }
+                )
+            ) { entry ->
+                val gameId = entry.arguments?.getLong("gameId") ?: return@composable
+                val initialPly = entry.arguments?.getInt("ply") ?: 0
+                val analysisVm: AnalysisViewModel = viewModel(factory = AnalysisViewModel.Factory(app))
+                val uiState by analysisVm.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(gameId, initialPly) {
+                    analysisVm.loadSavedGame(gameId, initialPly)
+                }
+
+                DisposableEffect(Unit) {
+                    onDispose { analysisVm.pauseEngine() }
+                }
+
+                AnalysisScreen(
+                    uiState = uiState,
+                    settings = settings,
+                    onMove = analysisVm::onMove,
+                    onPlayPvMove = analysisVm::playPvMove,
+                    onJumpToPly = analysisVm::jumpToPly,
+                    onToggleEngine = analysisVm::toggleEngine,
+                    onSetMultiPv = analysisVm::setMultiPv,
+                    onToggleFlip = analysisVm::toggleFlip,
+                    onToggleArrows = analysisVm::toggleArrows,
+                    onReset = analysisVm::resetBoard,
+                    onLoadFen = analysisVm::loadFen,
+                    onLoadPgn = analysisVm::loadPgn,
+                    onExportPgn = analysisVm::exportPgn
+                )
+            }
+
             composable("profile") {
                 ProfileScreen(
                     profile = profile,
@@ -400,6 +476,10 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     onShowFollowUp = playVm::showRefutationFollowUp,
                     onJumpToPly = playVm::jumpToPly,
                     onFlip = playVm::toggleFlip,
+                    onAbort = {
+                        playVm.abortMatch()
+                        navController.popBackStack()
+                    },
                     onResign = playVm::resign,
                     onDraw = playVm::declareDraw,
                     onRematch = { playVm.startNewMatch(uiState.mode, uiState.bot.id, uiState.playerColor, uiState.timeControl) },
@@ -447,6 +527,10 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     onShowFollowUp = playVm::showRefutationFollowUp,
                     onJumpToPly = playVm::jumpToPly,
                     onFlip = playVm::toggleFlip,
+                    onAbort = {
+                        playVm.abortMatch()
+                        navController.popBackStack()
+                    },
                     onResign = playVm::resign,
                     onDraw = playVm::declareDraw,
                     onRematch = { playVm.startNewMatch(uiState.mode, uiState.bot.id, uiState.playerColor, uiState.timeControl) },
@@ -488,6 +572,8 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     onRevealDrillSolution = reviewVm::revealDrillSolution,
                     onNextDrill = reviewVm::nextDrillPuzzle,
                     onFlip = reviewVm::toggleFlip,
+                    onOpenAnalysis = { id, ply -> navController.navigate("analysis_game/$id/$ply") },
+                    onNewGame = { navController.navigate("bots") },
                     onBack = { navController.popBackStack() }
                 )
             }

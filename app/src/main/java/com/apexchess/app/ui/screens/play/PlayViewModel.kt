@@ -91,6 +91,9 @@ data class PlayUiState(
     val currentEvalScore: EngineScore = EngineScore.EQUAL,
     val currentWdl: WdlScore? = null,
     val coachFeedback: CoachFeedback? = null,
+    val coachReplyComment: String? = null,
+    val suggestionArrow: BoardArrow? = null,
+    val threatArrows: List<BoardArrow> = emptyList(),
     val activeHint: CoachHint? = null,
     val nextHintLevel: HintLevel = HintLevel.IDEA,
     val usedHintsOrTakebacks: Boolean = false,
@@ -172,6 +175,8 @@ class PlayViewModel(
                 triggerBotMove()
             } else if (current.mode == PlayMode.COACH) {
                 preEvaluatePositionForCoach(current.liveBoard)
+                val prefs = app.settingsRepository.settings.first()
+                app.coachVoiceSpeaker.speak("Hello there. Play any move at all, this game is just for practice.", prefs.coachVoiceEnabled)
             }
         }
     }
@@ -386,6 +391,9 @@ class PlayViewModel(
                 )
             }
 
+            val prefs = app.settingsRepository.settings.first()
+            app.coachVoiceSpeaker.speak(feedback.explanation, prefs.coachVoiceEnabled)
+
             // Short breathing room so player sees Coach badge before bot responds (unless they hit Retry!)
             delay(if (feedback.canRetry) 1400L else 550L)
 
@@ -454,6 +462,10 @@ class PlayViewModel(
                 snapshot.whiteTimeMs to snapshot.blackTimeMs
             }
 
+            val replyComment = if (snapshot.mode == PlayMode.COACH) {
+                app.coachEngine.generateCoachReplyComment(boardBeforeBot, botMove, boardAfterBot)
+            } else null
+
             _uiState.update {
                 it.copy(
                     states = newStates,
@@ -465,7 +477,8 @@ class PlayViewModel(
                     whiteTimeMs = wTime,
                     blackTimeMs = bTime,
                     isBotThinking = false,
-                    botQuip = decision.quip ?: it.botQuip
+                    botQuip = decision.quip ?: it.botQuip,
+                    coachReplyComment = replyComment ?: it.coachReplyComment
                 )
             }
 
@@ -479,6 +492,9 @@ class PlayViewModel(
 
             // Pre-compute baseline evaluation for player's upcoming turn (for Eval Bar & instant Coach feedback)
             val prefs = app.settingsRepository.settings.first()
+            if (replyComment != null && prefs.coachVoiceEnabled) {
+                app.coachVoiceSpeaker.speak(replyComment, true)
+            }
             if (snapshot.mode == PlayMode.COACH || prefs.showEvalBarInBotGames) {
                 val playerLine = preEvaluatePositionForCoach(boardAfterBot)
                 if (snapshot.mode == PlayMode.COACH && playerLine != null) {
@@ -510,8 +526,22 @@ class PlayViewModel(
         preMoveWdl = l1?.wdl
         preMoveSecondEp = l2?.let { WinProbability.expectedPointsForMover(it.score, it.wdl) }
 
+        val suggArrow = preMoveBestUci?.let { uci ->
+            MoveGenerator.findMoveByUci(board, uci)?.let { m ->
+                BoardArrow(m.from, m.to, ArrowStyle.BEST_MOVE)
+            }
+        }
+        val threats = if (_uiState.value.mode == PlayMode.COACH) {
+            app.coachEngine.detectOpponentThreats(board, _uiState.value.playerColor)
+        } else emptyList()
+
         _uiState.update {
-            it.copy(currentEvalScore = preMoveScore, currentWdl = preMoveWdl)
+            it.copy(
+                currentEvalScore = preMoveScore,
+                currentWdl = preMoveWdl,
+                suggestionArrow = suggArrow,
+                threatArrows = threats
+            )
         }
         return preMoveScore to preMoveWdl
     }
@@ -671,6 +701,15 @@ class PlayViewModel(
 
     fun toggleFlip() {
         _uiState.update { it.copy(flipped = !it.flipped) }
+    }
+
+    fun abortMatch() {
+        clockJob?.cancel()
+        botTurnJob?.cancel()
+        followUpJob?.cancel()
+        quickReviewJob?.cancel()
+        app.coachVoiceSpeaker.stop()
+        app.clearActiveGameAsync()
     }
 
     fun resign() {
@@ -944,6 +983,7 @@ class PlayViewModel(
 
     override fun onCleared() {
         persistActiveSnapshot()
+        app.coachVoiceSpeaker.stop()
         botTurnJob?.cancel()
         clockJob?.cancel()
         followUpJob?.cancel()
