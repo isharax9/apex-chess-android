@@ -3,33 +3,13 @@ project(stockfish_jni LANGUAGES CXX)
 
 set(SF_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../src")
 
-set(STOCKFISH_SOURCES
-    ${SF_SRC}/attacks.cpp
-    ${SF_SRC}/benchmark.cpp
-    ${SF_SRC}/bitboard.cpp
-    ${SF_SRC}/engine.cpp
-    ${SF_SRC}/evaluate.cpp
-    ${SF_SRC}/memory.cpp
-    ${SF_SRC}/misc.cpp
-    ${SF_SRC}/movegen.cpp
-    ${SF_SRC}/movepick.cpp
-    ${SF_SRC}/position.cpp
-    ${SF_SRC}/score.cpp
-    ${SF_SRC}/search.cpp
-    ${SF_SRC}/thread.cpp
-    ${SF_SRC}/timeman.cpp
-    ${SF_SRC}/tt.cpp
-    ${SF_SRC}/tune.cpp
-    ${SF_SRC}/uci.cpp
-    ${SF_SRC}/ucioption.cpp
-    ${SF_SRC}/syzygy/tbprobe.cpp
-    ${SF_SRC}/nnue/network.cpp
-    ${SF_SRC}/nnue/nnue_accumulator.cpp
-    ${SF_SRC}/nnue/nnue_misc.cpp
-    ${SF_SRC}/nnue/features/full_threats.cpp
-    ${SF_SRC}/nnue/features/k32h3.cpp
-    ${SF_SRC}/nnue/features/pp_3wide.cpp
+# Auto-discover Stockfish C++ sources so future major Stockfish releases
+# that add or rename NNUE/engine files compile automatically without manual edits.
+file(GLOB_RECURSE STOCKFISH_SOURCES CONFIGURE_DEPENDS
+    "${SF_SRC}/*.cpp"
 )
+list(FILTER STOCKFISH_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
+list(FILTER STOCKFISH_SOURCES EXCLUDE REGEX ".*/universal/.*")
 
 add_library(stockfish_jni SHARED
     stockfish_jni.cpp
