@@ -1,0 +1,680 @@
+package com.apexchess.app.ui.screens.play
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.apexchess.app.ApexChessApplication
+import com.apexchess.app.core.chess.BoardState
+import com.apexchess.app.core.chess.ChessMove
+import com.apexchess.app.core.chess.GameOutcome
+import com.apexchess.app.core.chess.GameTermination
+import com.apexchess.app.core.chess.MoveGenerator
+import com.apexchess.app.core.chess.OpeningEntry
+import com.apexchess.app.core.chess.PgnCodec
+import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.core.chess.SanFormatter
+import com.apexchess.app.core.engine.EngineScore
+import com.apexchess.app.core.engine.EngineState
+import com.apexchess.app.core.engine.SearchParams
+import com.apexchess.app.core.engine.WdlScore
+import com.apexchess.app.data.local.GameEntity
+import com.apexchess.app.domain.bots.BotCatalog
+import com.apexchess.app.domain.bots.BotProfile
+import com.apexchess.app.domain.coach.ArrowStyle
+import com.apexchess.app.domain.coach.BoardArrow
+import com.apexchess.app.domain.coach.CoachFeedback
+import com.apexchess.app.domain.coach.CoachHint
+import com.apexchess.app.domain.coach.HintLevel
+import com.apexchess.app.domain.review.WinProbability
+import com.apexchess.app.ui.audio.ChessSound
+import com.apexchess.app.ui.components.SquareBadge
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class PlayMode(val label: String) {
+    BOT("Play vs Bot"),
+    COACH("Play with Coach"),
+    OTB("Pass & Play")
+}
+
+enum class TimeControl(val label: String, val initialMs: Long, val incrementMs: Long) {
+    UNLIMITED("Unlimited", 0L, 0L),
+    BLITZ_3_2("3 | 2", 3 * 60_000L, 2_000L),
+    BLITZ_5_0("5 min", 5 * 60_000L, 0L),
+    RAPID_10_0("10 min", 10 * 60_000L, 0L),
+    RAPID_15_10("15 | 10", 15 * 60_000L, 10_000L)
+}
+
+data class PlayUiState(
+    val mode: PlayMode = PlayMode.BOT,
+    val bot: BotProfile = BotCatalog.findById("bot_nadia"),
+    val playerColor: PieceColor = PieceColor.WHITE,
+    val flipped: Boolean = false,
+    val timeControl: TimeControl = TimeControl.UNLIMITED,
+    val whiteTimeMs: Long = 0L,
+    val blackTimeMs: Long = 0L,
+
+    val states: List<BoardState> = listOf(BoardState.initial()),
+    val moves: List<ChessMove> = emptyList(),
+    val sanMoves: List<String> = emptyList(),
+    val viewingPly: Int = 0, // 0 = initial, moves.size = live position
+
+    val opening: OpeningEntry? = null,
+    val outcome: GameOutcome = GameOutcome(GameTermination.IN_PROGRESS),
+    val savedGameId: Long? = null,
+
+    val isBotThinking: Boolean = false,
+    val isCoachEvaluating: Boolean = false,
+    val botQuip: String? = null,
+
+    val currentEvalScore: EngineScore = EngineScore.EQUAL,
+    val currentWdl: WdlScore? = null,
+    val coachFeedback: CoachFeedback? = null,
+    val activeHint: CoachHint? = null,
+    val nextHintLevel: HintLevel = HintLevel.IDEA,
+    val usedHintsOrTakebacks: Boolean = false,
+
+    val arrows: List<BoardArrow> = emptyList(),
+    val squareBadge: SquareBadge? = null,
+    val followUpPreviewBoard: BoardState? = null
+) {
+    val liveBoard: BoardState get() = states.last()
+    val displayedBoard: BoardState get() = followUpPreviewBoard ?: states[viewingPly.coerceIn(0, states.lastIndex)]
+    val isViewingLive: Boolean get() = followUpPreviewBoard == null && viewingPly == moves.size
+
+    val lastMoveShown: ChessMove?
+        get() = if (viewingPly in 1..moves.size) moves[viewingPly - 1] else null
+
+    val isPlayersTurn: Boolean
+        get() = when (mode) {
+            PlayMode.OTB -> !outcome.isOver
+            PlayMode.BOT, PlayMode.COACH -> !outcome.isOver && liveBoard.sideToMove == playerColor
+        }
+}
+
+class PlayViewModel(
+    private val app: ApexChessApplication
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PlayUiState())
+    val uiState: StateFlow<PlayUiState> = _uiState.asStateFlow()
+
+    private var botTurnJob: Job? = null
+    private var clockJob: Job? = null
+    private var followUpJob: Job? = null
+    private var lastBotEpLoss: Double = 0.0
+
+    // Cached pre-move eval for instant Coach feedback
+    private var preMoveEvalFen: String? = null
+    private var preMoveBestUci: String? = null
+    private var preMoveScore: EngineScore = EngineScore.EQUAL
+    private var preMoveWdl: WdlScore? = null
+    private var preMoveSecondEp: Double? = null
+
+    fun startNewMatch(
+        mode: PlayMode,
+        botId: String,
+        playerColor: PieceColor,
+        timeControl: TimeControl
+    ) {
+        botTurnJob?.cancel()
+        clockJob?.cancel()
+        followUpJob?.cancel()
+        lastBotEpLoss = 0.0
+        preMoveEvalFen = null
+
+        val bot = BotCatalog.findById(botId)
+        _uiState.value = PlayUiState(
+            mode = mode,
+            bot = bot,
+            playerColor = playerColor,
+            flipped = (mode != PlayMode.OTB && playerColor == PieceColor.BLACK),
+            timeControl = timeControl,
+            whiteTimeMs = timeControl.initialMs,
+            blackTimeMs = timeControl.initialMs,
+            botQuip = if (mode == PlayMode.OTB) null else bot.greeting
+        )
+
+        viewModelScope.launch {
+            ensureEngineReady()
+            app.stockfishService.newGame()
+            if (timeControl != TimeControl.UNLIMITED) startClockLoop()
+
+            val current = _uiState.value
+            if (current.mode != PlayMode.OTB && current.playerColor == PieceColor.BLACK) {
+                triggerBotMove()
+            } else if (current.mode == PlayMode.COACH) {
+                preEvaluatePositionForCoach(current.liveBoard)
+            }
+        }
+    }
+
+    fun onPlayerMove(move: ChessMove) {
+        val state = _uiState.value
+        if (!state.isViewingLive || state.outcome.isOver || state.isBotThinking) return
+        if (state.mode != PlayMode.OTB && state.liveBoard.sideToMove != state.playerColor) return
+
+        followUpJob?.cancel()
+        val boardBefore = state.liveBoard
+        val san = SanFormatter.toSan(boardBefore, move)
+        val boardAfter = MoveGenerator.applyMove(boardBefore, move)
+        val newMoves = state.moves + move
+        val newSanMoves = state.sanMoves + san
+        val newStates = state.states + boardAfter
+        val outcome = MoveGenerator.evaluateOutcome(boardAfter)
+        val opening = app.openingBook.identifyOpening(newMoves.map { it.toUci() })
+
+        // Apply increment for side that just moved
+        val (wTime, bTime) = if (state.timeControl != TimeControl.UNLIMITED) {
+            if (boardBefore.sideToMove == PieceColor.WHITE) {
+                (state.whiteTimeMs + state.timeControl.incrementMs) to state.blackTimeMs
+            } else {
+                state.whiteTimeMs to (state.blackTimeMs + state.timeControl.incrementMs)
+            }
+        } else {
+            state.whiteTimeMs to state.blackTimeMs
+        }
+
+        _uiState.update {
+            it.copy(
+                states = newStates,
+                moves = newMoves,
+                sanMoves = newSanMoves,
+                viewingPly = newMoves.size,
+                opening = opening ?: it.opening,
+                outcome = outcome,
+                whiteTimeMs = wTime,
+                blackTimeMs = bTime,
+                activeHint = null,
+                nextHintLevel = HintLevel.IDEA,
+                arrows = emptyList(),
+                squareBadge = null,
+                followUpPreviewBoard = null
+            )
+        }
+
+        playSoundForMove(move, boardAfter, outcome)
+
+        if (outcome.isOver) {
+            handleGameFinished(outcome)
+            return
+        }
+
+        when (state.mode) {
+            PlayMode.OTB -> Unit
+            PlayMode.BOT -> triggerBotMove()
+            PlayMode.COACH -> {
+                evaluateCoachMoveThenBotReply(boardBefore, move, boardAfter, newMoves.map { it.toUci() })
+            }
+        }
+    }
+
+    private fun evaluateCoachMoveThenBotReply(
+        boardBefore: BoardState,
+        playedMove: ChessMove,
+        boardAfter: BoardState,
+        uciHistoryAfter: List<String>
+    ) {
+        botTurnJob?.cancel()
+        botTurnJob = viewModelScope.launch {
+            ensureEngineReady()
+            _uiState.update { it.copy(isCoachEvaluating = true) }
+
+            // Ensure we have pre-move baseline (re-compute if not cached yet)
+            val beforeFen = boardBefore.toFen()
+            if (preMoveEvalFen != beforeFen) {
+                preEvaluatePositionForCoach(boardBefore)
+            }
+
+            // Evaluate position after player's move (from opponent's perspective)
+            val afterSearch = app.stockfishService.search(
+                SearchParams(
+                    fen = boardAfter.toFen(),
+                    depth = 13,
+                    moveTimeMs = 240L,
+                    multiPv = 1,
+                    limitStrength = false,
+                    skillLevel = 20
+                )
+            )
+            val afterTop = afterSearch.topLine
+            val scoreAfterOpp = afterTop?.score ?: EngineScore.EQUAL
+            val wdlAfterOpp = afterTop?.wdl
+            val refutationPv = afterTop?.pvMoves.orEmpty()
+
+            val feedback = app.coachEngine.buildFeedback(
+                boardBefore = boardBefore,
+                playedMove = playedMove,
+                uciHistoryAfter = uciHistoryAfter,
+                bestMoveUci = preMoveBestUci,
+                scoreBefore = preMoveScore,
+                wdlBefore = preMoveWdl,
+                scoreAfterForOpponent = scoreAfterOpp,
+                wdlAfterForOpponent = wdlAfterOpp,
+                secondBestEp = preMoveSecondEp,
+                refutationPvUci = refutationPv,
+                previousOpponentEpLoss = lastBotEpLoss
+            )
+
+            _uiState.update {
+                it.copy(
+                    isCoachEvaluating = false,
+                    coachFeedback = feedback,
+                    currentEvalScore = scoreAfterOpp,
+                    currentWdl = wdlAfterOpp,
+                    arrows = feedback.arrows,
+                    squareBadge = SquareBadge(playedMove.to, feedback.classification)
+                )
+            }
+
+            // Short breathing room so player sees Coach badge before bot responds (unless they hit Retry!)
+            delay(if (feedback.canRetry) 1400L else 550L)
+
+            // Verify user didn't take back the move while waiting
+            if (_uiState.value.liveBoard.zobristHash == boardAfter.zobristHash && !_uiState.value.outcome.isOver) {
+                triggerBotMove()
+            }
+        }
+    }
+
+    private fun triggerBotMove() {
+        botTurnJob?.cancel()
+        botTurnJob = viewModelScope.launch {
+            ensureEngineReady()
+            _uiState.update { it.copy(isBotThinking = true) }
+
+            val snapshot = _uiState.value
+            val boardBeforeBot = snapshot.liveBoard
+            if (snapshot.outcome.isOver) {
+                _uiState.update { it.copy(isBotThinking = false) }
+                return@launch
+            }
+
+            val startMs = System.currentTimeMillis()
+            val uciHistory = snapshot.moves.map { it.toUci() }
+
+            // Measure pre-bot EP in Coach mode so we can detect opponent blunders (Miss detection)
+            var epBeforeBot = 0.5
+            if (snapshot.mode == PlayMode.COACH) {
+                val quick = app.stockfishService.search(
+                    SearchParams(fen = boardBeforeBot.toFen(), depth = 10, moveTimeMs = 120L, multiPv = 1)
+                )
+                epBeforeBot = quick.topLine?.let {
+                    WinProbability.expectedPointsForMover(it.score, it.wdl)
+                } ?: 0.5
+            }
+
+            val decision = app.botMoveSelector.selectMove(
+                bot = snapshot.bot,
+                board = boardBeforeBot,
+                uciHistory = uciHistory,
+                engine = app.stockfishService
+            )
+
+            // Natural pacing so moves feel smooth, not instantaneous teleport
+            val elapsed = System.currentTimeMillis() - startMs
+            val minThink = if (snapshot.bot.elo < 1000) 450L else 320L
+            if (elapsed < minThink) delay(minThink - elapsed)
+
+            val botMove = decision.move
+            val san = SanFormatter.toSan(boardBeforeBot, botMove)
+            val boardAfterBot = MoveGenerator.applyMove(boardBeforeBot, botMove)
+            val newMoves = snapshot.moves + botMove
+            val newSanMoves = snapshot.sanMoves + san
+            val newStates = snapshot.states + boardAfterBot
+            val outcome = MoveGenerator.evaluateOutcome(boardAfterBot)
+            val opening = app.openingBook.identifyOpening(newMoves.map { it.toUci() })
+
+            val (wTime, bTime) = if (snapshot.timeControl != TimeControl.UNLIMITED) {
+                if (boardBeforeBot.sideToMove == PieceColor.WHITE) {
+                    (snapshot.whiteTimeMs + snapshot.timeControl.incrementMs) to snapshot.blackTimeMs
+                } else {
+                    snapshot.whiteTimeMs to (snapshot.blackTimeMs + snapshot.timeControl.incrementMs)
+                }
+            } else {
+                snapshot.whiteTimeMs to snapshot.blackTimeMs
+            }
+
+            _uiState.update {
+                it.copy(
+                    states = newStates,
+                    moves = newMoves,
+                    sanMoves = newSanMoves,
+                    viewingPly = newMoves.size,
+                    opening = opening ?: it.opening,
+                    outcome = outcome,
+                    whiteTimeMs = wTime,
+                    blackTimeMs = bTime,
+                    isBotThinking = false,
+                    botQuip = decision.quip ?: it.botQuip
+                )
+            }
+
+            playSoundForMove(botMove, boardAfterBot, outcome)
+
+            if (outcome.isOver) {
+                handleGameFinished(outcome)
+                return@launch
+            }
+
+            // Pre-compute baseline evaluation for player's upcoming turn (for Eval Bar & instant Coach feedback)
+            val prefs = app.settingsRepository.settings.first()
+            if (snapshot.mode == PlayMode.COACH || prefs.showEvalBarInBotGames) {
+                val playerLine = preEvaluatePositionForCoach(boardAfterBot)
+                if (snapshot.mode == PlayMode.COACH && playerLine != null) {
+                    val botEpAfter = 1.0 - WinProbability.expectedPointsForMover(playerLine.first, playerLine.second)
+                    lastBotEpLoss = (epBeforeBot - botEpAfter).coerceAtLeast(0.0)
+                }
+            }
+        }
+    }
+
+    private suspend fun preEvaluatePositionForCoach(board: BoardState): Pair<EngineScore, WdlScore?>? {
+        val legal = MoveGenerator.generateLegalMoves(board)
+        if (legal.isEmpty()) return null
+        val res = app.stockfishService.search(
+            SearchParams(
+                fen = board.toFen(),
+                depth = 13,
+                moveTimeMs = 240L,
+                multiPv = minOf(2, legal.size),
+                limitStrength = false,
+                skillLevel = 20
+            )
+        )
+        val l1 = res.lines.firstOrNull { it.multiPv == 1 } ?: res.topLine
+        val l2 = res.lines.firstOrNull { it.multiPv == 2 }
+        preMoveEvalFen = board.toFen()
+        preMoveBestUci = l1?.bestMoveUci ?: res.bestMoveUci
+        preMoveScore = l1?.score ?: EngineScore.EQUAL
+        preMoveWdl = l1?.wdl
+        preMoveSecondEp = l2?.let { WinProbability.expectedPointsForMover(it.score, it.wdl) }
+
+        _uiState.update {
+            it.copy(currentEvalScore = preMoveScore, currentWdl = preMoveWdl)
+        }
+        return preMoveScore to preMoveWdl
+    }
+
+    fun requestHint() {
+        val state = _uiState.value
+        if (!state.isPlayersTurn || state.isBotThinking || state.outcome.isOver) return
+        viewModelScope.launch {
+            ensureEngineReady()
+            val level = state.nextHintLevel
+            val hint = app.coachEngine.generateHint(state.liveBoard, level, app.stockfishService)
+            val next = when (level) {
+                HintLevel.IDEA -> HintLevel.PIECE
+                HintLevel.PIECE -> HintLevel.EXACT_MOVE
+                HintLevel.EXACT_MOVE -> HintLevel.EXACT_MOVE
+            }
+            _uiState.update {
+                it.copy(
+                    activeHint = hint,
+                    nextHintLevel = next,
+                    usedHintsOrTakebacks = true,
+                    arrows = listOfNotNull(hint.arrow)
+                )
+            }
+        }
+    }
+
+    fun takeBackMove() {
+        botTurnJob?.cancel()
+        followUpJob?.cancel()
+        val state = _uiState.value
+        if (state.moves.isEmpty() || state.outcome.isOver) return
+
+        // In Bot/Coach mode, roll back to the player's last decision point (1 ply if bot hasn't moved, 2 plies if bot replied)
+        val pliesToPop = when {
+            state.mode == PlayMode.OTB -> 1
+            state.liveBoard.sideToMove == state.playerColor && state.moves.size >= 2 -> 2
+            else -> 1
+        }.coerceAtMost(state.moves.size)
+
+        val newMoves = state.moves.dropLast(pliesToPop)
+        val newSans = state.sanMoves.dropLast(pliesToPop)
+        val newStates = state.states.dropLast(pliesToPop)
+
+        _uiState.update {
+            it.copy(
+                states = newStates,
+                moves = newMoves,
+                sanMoves = newSans,
+                viewingPly = newMoves.size,
+                isBotThinking = false,
+                isCoachEvaluating = false,
+                coachFeedback = null,
+                activeHint = null,
+                nextHintLevel = HintLevel.IDEA,
+                arrows = emptyList(),
+                squareBadge = null,
+                followUpPreviewBoard = null,
+                usedHintsOrTakebacks = true
+            )
+        }
+
+        if (_uiState.value.mode == PlayMode.COACH) {
+            viewModelScope.launch {
+                ensureEngineReady()
+                preEvaluatePositionForCoach(_uiState.value.liveBoard)
+            }
+        }
+    }
+
+    fun showRefutationFollowUp() {
+        val state = _uiState.value
+        val pv = state.coachFeedback?.refutationPvUci.orEmpty()
+        if (pv.isEmpty()) return
+        followUpJob?.cancel()
+        followUpJob = viewModelScope.launch {
+            var cursor = state.liveBoard
+            for (uci in pv.take(5)) {
+                val m = MoveGenerator.findMoveByUci(cursor, uci) ?: break
+                cursor = MoveGenerator.applyMove(cursor, m)
+                _uiState.update {
+                    it.copy(
+                        followUpPreviewBoard = cursor,
+                        arrows = listOf(BoardArrow(m.from, m.to, ArrowStyle.THREAT))
+                    )
+                }
+                delay(750L)
+            }
+            delay(900L)
+            _uiState.update { it.copy(followUpPreviewBoard = null) }
+        }
+    }
+
+    fun jumpToPly(ply: Int) {
+        followUpJob?.cancel()
+        _uiState.update {
+            it.copy(
+                viewingPly = ply.coerceIn(0, it.moves.size),
+                followUpPreviewBoard = null
+            )
+        }
+    }
+
+    fun toggleFlip() {
+        _uiState.update { it.copy(flipped = !it.flipped) }
+    }
+
+    fun resign() {
+        val state = _uiState.value
+        if (state.outcome.isOver) return
+        botTurnJob?.cancel()
+        val winner = if (state.mode == PlayMode.OTB) state.liveBoard.sideToMove.opposite else state.playerColor.opposite
+        val outcome = GameOutcome(GameTermination.RESIGNED, winner = winner)
+        _uiState.update { it.copy(outcome = outcome, isBotThinking = false) }
+        handleGameFinished(outcome)
+    }
+
+    fun declareDraw() {
+        val state = _uiState.value
+        if (state.outcome.isOver) return
+        botTurnJob?.cancel()
+        val outcome = GameOutcome(GameTermination.DRAW_AGREED, winner = null)
+        _uiState.update { it.copy(outcome = outcome, isBotThinking = false) }
+        handleGameFinished(outcome)
+    }
+
+    private fun handleGameFinished(outcome: GameOutcome) {
+        clockJob?.cancel()
+        botTurnJob?.cancel()
+        viewModelScope.launch {
+            val prefs = app.settingsRepository.settings.first()
+            app.soundPlayer.play(ChessSound.GAME_END, prefs.soundEnabled, prefs.hapticsEnabled)
+
+            val state = _uiState.value
+            val whiteName = when {
+                state.mode == PlayMode.OTB -> "White"
+                state.playerColor == PieceColor.WHITE -> "You"
+                else -> state.bot.name
+            }
+            val blackName = when {
+                state.mode == PlayMode.OTB -> "Black"
+                state.playerColor == PieceColor.BLACK -> "You"
+                else -> state.bot.name
+            }
+            val whiteElo = if (state.mode != PlayMode.OTB && state.playerColor == PieceColor.BLACK) state.bot.elo else 1200
+            val blackElo = if (state.mode != PlayMode.OTB && state.playerColor == PieceColor.WHITE) state.bot.elo else 1200
+
+            val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date())
+            val pgn = PgnCodec.export(
+                moves = state.moves,
+                whiteName = whiteName,
+                blackName = blackName,
+                result = outcome.pgnResult,
+                event = "Apex Chess · ${state.mode.label}",
+                date = dateStr,
+                eco = state.opening?.eco,
+                opening = state.opening?.name
+            )
+
+            val savedId = if (state.moves.isNotEmpty()) {
+                app.gameRepository.saveGame(
+                    GameEntity(
+                        whiteName = whiteName,
+                        blackName = blackName,
+                        whiteElo = whiteElo,
+                        blackElo = blackElo,
+                        mode = state.mode.name,
+                        playerColor = if (state.mode == PlayMode.OTB) "BOTH" else state.playerColor.name,
+                        botId = if (state.mode == PlayMode.OTB) null else state.bot.id,
+                        result = outcome.pgnResult,
+                        termination = outcome.termination.name,
+                        ecoCode = state.opening?.eco,
+                        openingName = state.opening?.name,
+                        startFen = BoardState.START_FEN,
+                        uciMovesJoined = state.moves.joinToString(" ") { it.toUci() },
+                        pgn = pgn,
+                        timeControlLabel = state.timeControl.label
+                    )
+                )
+            } else null
+
+            // Update bot win/loss & crown tier
+            if (state.mode != PlayMode.OTB) {
+                val playerWon = outcome.winner == state.playerColor
+                val isDraw = outcome.winner == null
+                val crownTier = when {
+                    !playerWon -> 0
+                    state.mode == PlayMode.COACH || state.usedHintsOrTakebacks -> 1
+                    prefs.showEvalBarInBotGames -> 2
+                    else -> 3
+                }
+                app.gameRepository.recordBotMatchResult(state.bot.id, playerWon, isDraw, crownTier)
+            }
+
+            val endQuip = if (state.mode != PlayMode.OTB) {
+                when (outcome.winner) {
+                    state.playerColor -> state.bot.defeatQuip
+                    state.playerColor.opposite -> state.bot.victoryQuip
+                    else -> "Hard-fought draw! Good game."
+                }
+            } else null
+
+            _uiState.update {
+                it.copy(
+                    savedGameId = savedId,
+                    botQuip = endQuip ?: it.botQuip
+                )
+            }
+        }
+    }
+
+    private fun startClockLoop() {
+        clockJob?.cancel()
+        clockJob = viewModelScope.launch {
+            while (true) {
+                delay(100L)
+                val s = _uiState.value
+                if (s.outcome.isOver || s.moves.isEmpty()) continue
+                if (s.liveBoard.sideToMove == PieceColor.WHITE) {
+                    val next = (s.whiteTimeMs - 100L).coerceAtLeast(0L)
+                    if (next == 0L) {
+                        val out = GameOutcome(GameTermination.TIMEOUT, winner = PieceColor.BLACK)
+                        _uiState.update { it.copy(whiteTimeMs = 0L, outcome = out) }
+                        handleGameFinished(out)
+                        break
+                    } else {
+                        _uiState.update { it.copy(whiteTimeMs = next) }
+                    }
+                } else {
+                    val next = (s.blackTimeMs - 100L).coerceAtLeast(0L)
+                    if (next == 0L) {
+                        val out = GameOutcome(GameTermination.TIMEOUT, winner = PieceColor.WHITE)
+                        _uiState.update { it.copy(blackTimeMs = 0L, outcome = out) }
+                        handleGameFinished(out)
+                        break
+                    } else {
+                        _uiState.update { it.copy(blackTimeMs = next) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun playSoundForMove(move: ChessMove, boardAfter: BoardState, outcome: GameOutcome) {
+        viewModelScope.launch {
+            val prefs = app.settingsRepository.settings.first()
+            val sound = when {
+                outcome.isOver -> ChessSound.GAME_END
+                MoveGenerator.isInCheck(boardAfter) -> ChessSound.CHECK
+                move.promotion != null -> ChessSound.PROMOTE
+                move.isCastle -> ChessSound.CASTLE
+                move.isCapture -> ChessSound.CAPTURE
+                else -> ChessSound.MOVE
+            }
+            app.soundPlayer.play(sound, prefs.soundEnabled, prefs.hapticsEnabled)
+        }
+    }
+
+    private suspend fun ensureEngineReady() {
+        if (app.stockfishService.state.value !is EngineState.Ready) {
+            val prefs = app.settingsRepository.settings.first()
+            app.stockfishService.initialize(prefs.engineThreads, prefs.engineHashMb)
+        }
+    }
+
+    override fun onCleared() {
+        botTurnJob?.cancel()
+        clockJob?.cancel()
+        followUpJob?.cancel()
+        super.onCleared()
+    }
+
+    class Factory(private val app: ApexChessApplication) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = PlayViewModel(app) as T
+    }
+}
