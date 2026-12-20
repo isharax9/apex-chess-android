@@ -1,6 +1,8 @@
 package com.apexchess.app.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,18 +14,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -42,9 +41,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.apexchess.app.core.chess.BoardState
 import com.apexchess.app.core.chess.ChessMove
@@ -53,17 +52,15 @@ import com.apexchess.app.core.chess.Piece
 import com.apexchess.app.core.chess.PieceColor
 import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.core.chess.Squares
-import com.apexchess.app.core.engine.EngineScore
-import com.apexchess.app.core.engine.WdlScore
 import com.apexchess.app.data.preferences.BoardPalette
 import com.apexchess.app.domain.coach.ArrowStyle
 import com.apexchess.app.domain.coach.BoardArrow
 import com.apexchess.app.domain.review.MoveClassification
-import com.apexchess.app.domain.review.WinProbability
 import com.apexchess.app.ui.components.ChessPieceRenderer.drawPiece
 import com.apexchess.app.ui.theme.ApexColors
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 data class SquareBadge(
@@ -72,8 +69,11 @@ data class SquareBadge(
 )
 
 /**
- * Interactive 8x8 Jetpack Compose chessboard supporting tap-to-move, drag-and-drop,
- * legal move hints, check glow, directional arrows, move-classification badges, and promotion selection.
+ * Interactive 8x8 Jetpack Compose chessboard supporting:
+ * - Both tap-to-move and thumb-offset drag-and-drop (~1.22x lifted scale above finger + hover target outline)
+ * - Smooth ~165ms ease-out piece sliding animation for taps, Stockfish replies, and undo/redo
+ * - Crisp vector piece rendering (reusing [ChessPieceRenderer])
+ * - Soft last-move tints, legal move dots/capture rings, check radial glow, best-move arrows, and badges
  */
 @Composable
 fun ChessBoardCanvas(
@@ -84,6 +84,8 @@ fun ChessBoardCanvas(
     showCoordinates: Boolean = true,
     showLegalMoves: Boolean = true,
     autoQueen: Boolean = false,
+    hapticsEnabled: Boolean = true,
+    cornerRadius: Dp = 0.dp,
     lastMoveFrom: Int? = null,
     lastMoveTo: Int? = null,
     hintSquare: Int? = null,
@@ -93,10 +95,47 @@ fun ChessBoardCanvas(
     onMoveSelected: (ChessMove) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val view = LocalView.current
+
     var selectedSquare by remember(board.zobristHash) { mutableStateOf<Int?>(null) }
     var draggingSquare by remember(board.zobristHash) { mutableStateOf<Int?>(null) }
     var dragPointerOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragHoverSquare by remember(board.zobristHash) { mutableStateOf<Int?>(null) }
     var pendingPromotions by remember { mutableStateOf<List<ChessMove>?>(null) }
+
+    // Track drag-dropped moves so they land crisply without re-sliding from origin
+    var skipAnimationMovePair by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    // Smooth ~165ms ease-out piece animation for tap moves, engine moves, and history stepping
+    val moveAnimProgress = remember { Animatable(1f) }
+    var animatingFrom by remember { mutableStateOf<Int?>(null) }
+    var animatingTo by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(board.zobristHash, lastMoveFrom, lastMoveTo) {
+        if (lastMoveFrom != null && lastMoveTo != null && board.pieceAt(lastMoveTo) != null) {
+            val pair = lastMoveFrom to lastMoveTo
+            if (skipAnimationMovePair == pair) {
+                skipAnimationMovePair = null
+                animatingFrom = null
+                animatingTo = null
+                moveAnimProgress.snapTo(1f)
+            } else {
+                animatingFrom = lastMoveFrom
+                animatingTo = lastMoveTo
+                moveAnimProgress.snapTo(0f)
+                moveAnimProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+                )
+                animatingFrom = null
+                animatingTo = null
+            }
+        } else {
+            animatingFrom = null
+            animatingTo = null
+            moveAnimProgress.snapTo(1f)
+        }
+    }
 
     val legalMoves = remember(board.zobristHash) { MoveGenerator.generateLegalMoves(board) }
     val inCheckKingSq = remember(board.zobristHash) {
@@ -112,9 +151,10 @@ fun ChessBoardCanvas(
     fun canControlSide(): Boolean =
         interactive && (allowedMoverColor == null || allowedMoverColor == board.sideToMove)
 
-    fun tryDispatchMove(from: Int, to: Int) {
+    fun tryDispatchMove(from: Int, to: Int, viaDrag: Boolean) {
         val matching = legalMoves.filter { it.from == from && it.to == to }
         if (matching.isEmpty()) return
+        if (viaDrag) skipAnimationMovePair = from to to
         if (matching.size == 1) {
             selectedSquare = null
             onMoveSelected(matching.first())
@@ -142,13 +182,12 @@ fun ChessBoardCanvas(
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, ApexColors.Border, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(cornerRadius))
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen) {
+                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen, hapticsEnabled) {
                     detectTapGestures { offset ->
                         if (!canControlSide()) return@detectTapGestures
                         val tappedSq = offsetToSquare(offset, size.width.toFloat()) ?: return@detectTapGestures
@@ -156,19 +195,22 @@ fun ChessBoardCanvas(
                         if (currentSel != null) {
                             val hasMove = legalMoves.any { it.from == currentSel && it.to == tappedSq }
                             if (hasMove) {
-                                tryDispatchMove(currentSel, tappedSq)
+                                tryDispatchMove(currentSel, tappedSq, viaDrag = false)
                                 return@detectTapGestures
                             }
                         }
                         val piece = board.pieceAt(tappedSq)
-                        selectedSquare = if (piece != null && piece.color == board.sideToMove) {
-                            if (currentSel == tappedSq) null else tappedSq
+                        if (piece != null && piece.color == board.sideToMove) {
+                            selectedSquare = if (currentSel == tappedSq) null else tappedSq
+                            if (hapticsEnabled && selectedSquare != null) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
                         } else {
-                            null
+                            selectedSquare = null
                         }
                     }
                 }
-                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen) {
+                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen, hapticsEnabled) {
                     detectDragGestures(
                         onDragStart = { startOffset ->
                             if (!canControlSide()) return@detectDragGestures
@@ -178,26 +220,37 @@ fun ChessBoardCanvas(
                                 draggingSquare = sq
                                 selectedSquare = sq
                                 dragPointerOffset = startOffset
+                                dragHoverSquare = sq
+                                if (hapticsEnabled) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
                             }
                         },
                         onDrag = { change, dragAmount ->
                             if (draggingSquare != null) {
                                 change.consume()
                                 dragPointerOffset += dragAmount
+                                // Resolve destination from the visual lifted square slightly above thumb
+                                val sqSize = size.width.toFloat() / 8f
+                                val visualTargetOffset = Offset(
+                                    dragPointerOffset.x,
+                                    (dragPointerOffset.y - sqSize * 0.45f).coerceIn(0f, size.height.toFloat() - 1f)
+                                )
+                                dragHoverSquare = offsetToSquare(visualTargetOffset, size.width.toFloat())
                             }
                         },
                         onDragEnd = {
                             val from = draggingSquare
+                            val target = dragHoverSquare
                             draggingSquare = null
-                            if (from != null) {
-                                val target = offsetToSquare(dragPointerOffset, size.width.toFloat())
-                                if (target != null && target != from) {
-                                    tryDispatchMove(from, target)
-                                }
+                            dragHoverSquare = null
+                            if (from != null && target != null && target != from) {
+                                tryDispatchMove(from, target, viaDrag = true)
                             }
                         },
                         onDragCancel = {
                             draggingSquare = null
+                            dragHoverSquare = null
                         }
                     )
                 }
@@ -210,7 +263,7 @@ fun ChessBoardCanvas(
             val hlFrom = Color(palette.highlightFromHex)
             val hlTo = Color(palette.highlightToHex)
 
-            // 1. Squares & Highlights
+            // 1. Board squares & tactile highlights
             for (row in 0 until 8) {
                 for (col in 0 until 8) {
                     val file = if (flipped) 7 - col else col
@@ -225,121 +278,157 @@ fun ChessBoardCanvas(
                         size = Size(sqPx, sqPx)
                     )
 
+                    // Soft translucent last-move origin & destination tints
                     if (sq == lastMoveFrom) {
-                        drawRect(color = hlFrom.copy(alpha = 0.55f), topLeft = topLeft, size = Size(sqPx, sqPx))
+                        drawRect(color = hlFrom.copy(alpha = 0.50f), topLeft = topLeft, size = Size(sqPx, sqPx))
                     } else if (sq == lastMoveTo) {
-                        drawRect(color = hlTo.copy(alpha = 0.65f), topLeft = topLeft, size = Size(sqPx, sqPx))
+                        drawRect(color = hlTo.copy(alpha = 0.62f), topLeft = topLeft, size = Size(sqPx, sqPx))
                     }
 
+                    // Active selected piece square highlight
                     if (sq == selectedSquare) {
-                        drawRect(color = Color(0x664ADE80), topLeft = topLeft, size = Size(sqPx, sqPx))
+                        drawRect(color = Color(0x55F6F669), topLeft = topLeft, size = Size(sqPx, sqPx))
                     }
 
+                    // Coach hint source square highlight
                     if (sq == hintSquare) {
-                        drawRect(color = Color(0x7738BDF8), topLeft = topLeft, size = Size(sqPx, sqPx))
+                        drawRect(color = Color(0x665C8BB0), topLeft = topLeft, size = Size(sqPx, sqPx))
                     }
 
+                    // Drag-hover destination highlight ring for precision thumb placement
+                    if (draggingSquare != null && sq == dragHoverSquare && sq != draggingSquare) {
+                        drawRect(
+                            color = Color(0x88ECEBE8),
+                            topLeft = topLeft + Offset(sqPx * 0.04f, sqPx * 0.04f),
+                            size = Size(sqPx * 0.92f, sqPx * 0.92f),
+                            style = Stroke(width = sqPx * 0.075f)
+                        )
+                    }
+
+                    // Soft red radial glow behind checked king
                     if (sq == inCheckKingSq) {
                         val center = Offset(topLeft.x + sqPx / 2f, topLeft.y + sqPx / 2f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xEEEF4444), Color(0x88DC2626), Color.Transparent),
+                                colors = listOf(Color(0xEECA3431), Color(0x88B91C1C), Color.Transparent),
                                 center = center,
-                                radius = sqPx * 0.65f
+                                radius = sqPx * 0.64f
                             ),
                             center = center,
-                            radius = sqPx * 0.65f
+                            radius = sqPx * 0.64f
                         )
                     }
                 }
             }
 
-            // 2. Coordinates
+            // 2. Crisp edge coordinates
             if (showCoordinates) {
                 val textPaint = android.graphics.Paint().apply {
                     isAntiAlias = true
-                    textSize = sqPx * 0.21f
+                    textSize = sqPx * 0.20f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
                 for (i in 0 until 8) {
-                    // Rank label on left edge
                     val rank = if (flipped) i else 7 - i
                     val leftSqIsLight = (((if (flipped) 7 else 0) + rank) and 1) == 1
                     textPaint.color = if (leftSqIsLight) palette.darkSquareHex.toInt() else palette.lightSquareHex.toInt()
                     drawContext.canvas.nativeCanvas.drawText(
                         "${rank + 1}",
-                        sqPx * 0.08f,
-                        i * sqPx + sqPx * 0.26f,
+                        sqPx * 0.07f,
+                        i * sqPx + sqPx * 0.24f,
                         textPaint
                     )
 
-                    // File label on bottom edge
                     val file = if (flipped) 7 - i else i
                     val bottomRank = if (flipped) 7 else 0
                     val bottomSqIsLight = ((file + bottomRank) and 1) == 1
                     textPaint.color = if (bottomSqIsLight) palette.darkSquareHex.toInt() else palette.lightSquareHex.toInt()
                     drawContext.canvas.nativeCanvas.drawText(
                         "${('a'.code + file).toChar()}",
-                        (i + 1) * sqPx - sqPx * 0.24f,
-                        8 * sqPx - sqPx * 0.09f,
+                        (i + 1) * sqPx - sqPx * 0.21f,
+                        8 * sqPx - sqPx * 0.08f,
                         textPaint
                     )
                 }
             }
 
-            // 3. Legal move indicators
+            // 3. Legal move indicators (centered subtle dots on empty squares, hollow rings on captures)
             if (showLegalMoves && legalTargetsForSource.isNotEmpty()) {
                 val uniqueTargets = legalTargetsForSource.map { it.to }.distinct()
                 for (targetSq in uniqueTargets) {
                     val center = squareCenter(targetSq, flipped, sqPx)
-                    val isOccupied = board.pieceAt(targetSq) != null ||
+                    val isCaptureTarget = board.pieceAt(targetSq) != null ||
                         legalTargetsForSource.any { it.to == targetSq && it.isEnPassant }
-                    if (isOccupied) {
+                    if (isCaptureTarget) {
                         drawCircle(
-                            color = Color(0x55000000),
+                            color = Color(0x3D000000),
                             radius = sqPx * 0.43f,
                             center = center,
-                            style = Stroke(width = sqPx * 0.09f)
+                            style = Stroke(width = sqPx * 0.085f)
                         )
                     } else {
                         drawCircle(
-                            color = Color(0x48000000),
-                            radius = sqPx * 0.16f,
+                            color = Color(0x38000000),
+                            radius = sqPx * 0.155f,
                             center = center
                         )
                     }
                 }
             }
 
-            // 4. Static pieces (skip currently dragged square)
+            // 4. Static pieces (skip dragged piece and currently animating destination piece)
+            val animTo = if (moveAnimProgress.value < 1f) animatingTo else null
             for (sq in 0 until 64) {
-                if (sq == draggingSquare) continue
+                if (sq == draggingSquare || sq == animTo) continue
                 val piece = board.squares[sq] ?: continue
                 val topLeft = squareTopLeft(sq, flipped, sqPx)
                 drawPiece(piece, topLeft, sqPx)
             }
 
-            // 5. Coaching / Analysis directional arrows
+            // 5. Smoothly sliding animated piece (~165ms ease-out)
+            val aFrom = animatingFrom
+            val aTo = animTo
+            if (aFrom != null && aTo != null) {
+                val movingPiece = board.squares[aTo]
+                if (movingPiece != null) {
+                    val startTl = squareTopLeft(aFrom, flipped, sqPx)
+                    val endTl = squareTopLeft(aTo, flipped, sqPx)
+                    val t = moveAnimProgress.value
+                    val currentTl = Offset(
+                        x = startTl.x + (endTl.x - startTl.x) * t,
+                        y = startTl.y + (endTl.y - startTl.y) * t
+                    )
+                    drawPiece(movingPiece, currentTl, sqPx)
+                }
+            }
+
+            // 6. Semi-transparent Stockfish best-move / threat / hint arrows
             for (arrow in arrows) {
                 drawBoardArrow(arrow, flipped, sqPx)
             }
 
-            // 6. Move classification badge anchored on destination square corner
-            if (badge != null) {
+            // 7. Move classification badge on destination square corner
+            if (badge != null && moveAnimProgress.value >= 0.85f) {
                 drawClassificationBadge(badge, flipped, sqPx)
             }
 
-            // 7. Lifted dragged piece following finger
+            // 8. Lifted dragged piece (~1.22x scale, offset above thumb so destination stays visible)
             val draggedSq = draggingSquare
             if (draggedSq != null) {
                 val piece = board.squares[draggedSq]
                 if (piece != null) {
-                    val liftedSize = sqPx * 1.18f
+                    val liftedSize = sqPx * 1.22f
+                    // Soft translucent touch-target ring under lifted piece
+                    drawCircle(
+                        color = Color(0x28000000),
+                        radius = liftedSize * 0.42f,
+                        center = Offset(dragPointerOffset.x, dragPointerOffset.y - sqPx * 0.45f)
+                    )
                     drawPiece(
                         piece = piece,
                         topLeft = Offset(
                             dragPointerOffset.x - liftedSize / 2f,
-                            dragPointerOffset.y - liftedSize * 0.62f
+                            dragPointerOffset.y - sqPx * 0.45f - liftedSize / 2f
                         ),
                         sizePx = liftedSize
                     )
@@ -348,17 +437,18 @@ fun ChessBoardCanvas(
         }
     }
 
-    // Promotion choice modal
+    // Matte-dark Promotion Picker Dialog
     val promos = pendingPromotions
     if (promos != null) {
         val moverColor = board.sideToMove
         Dialog(onDismissRequest = { pendingPromotions = null }) {
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated)
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
+                modifier = Modifier.border(1.dp, ApexColors.Border, RoundedCornerShape(14.dp))
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -372,10 +462,10 @@ fun ChessBoardCanvas(
                             val move = promos.first { it.promotion == type }
                             Box(
                                 modifier = Modifier
-                                    .size(62.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(60.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(ApexColors.SurfaceBright)
-                                    .border(1.dp, ApexColors.EmeraldPrimary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                    .border(1.dp, ApexColors.Border, RoundedCornerShape(10.dp))
                                     .pointerInput(move) {
                                         detectTapGestures {
                                             pendingPromotions = null
@@ -385,7 +475,7 @@ fun ChessBoardCanvas(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Canvas(modifier = Modifier.size(52.dp)) {
+                                Canvas(modifier = Modifier.size(50.dp)) {
                                     drawPiece(Piece(type, moverColor), Offset.Zero, size.width)
                                 }
                             }
@@ -415,19 +505,19 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, flipped: Boolean, sqPx: 
     val end = squareCenter(arrow.to, flipped, sqPx)
     val dx = end.x - start.x
     val dy = end.y - start.y
-    val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
     if (dist < 1f) return
 
     val color = when (arrow.style) {
-        ArrowStyle.BEST_MOVE -> Color(0xCC22C55E)
-        ArrowStyle.THREAT -> Color(0xCCEF4444)
-        ArrowStyle.HINT -> Color(0xCC38BDF8)
-        ArrowStyle.USER -> Color(0xCCF59E0B)
+        ArrowStyle.BEST_MOVE -> Color(0xBB81B64C)
+        ArrowStyle.THREAT -> Color(0xBBCA3431)
+        ArrowStyle.HINT -> Color(0xBB5C8BB0)
+        ArrowStyle.USER -> Color(0xBBF0A500)
     }
 
     val angle = atan2(dy.toDouble(), dx.toDouble())
-    val headLen = sqPx * 0.36f
-    val headHalfWidth = sqPx * 0.23f
+    val headLen = sqPx * 0.35f
+    val headHalfWidth = sqPx * 0.22f
     val shaftEnd = Offset(
         end.x - (headLen * 0.72f) * cos(angle).toFloat(),
         end.y - (headLen * 0.72f) * sin(angle).toFloat()
@@ -437,7 +527,7 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, flipped: Boolean, sqPx: 
         color = color,
         start = start,
         end = shaftEnd,
-        strokeWidth = sqPx * 0.16f,
+        strokeWidth = sqPx * 0.155f,
         cap = StrokeCap.Round
     )
 
@@ -461,177 +551,20 @@ private fun DrawScope.drawBoardArrow(arrow: BoardArrow, flipped: Boolean, sqPx: 
 
 private fun DrawScope.drawClassificationBadge(badge: SquareBadge, flipped: Boolean, sqPx: Float) {
     val tl = squareTopLeft(badge.square, flipped, sqPx)
-    val radius = sqPx * 0.21f
+    val radius = sqPx * 0.20f
     val center = Offset(tl.x + sqPx - radius * 0.85f, tl.y + radius * 0.85f)
     val bgColor = Color(badge.classification.colorHex)
 
-    drawCircle(color = Color.White, radius = radius * 1.12f, center = center)
+    drawCircle(color = Color(0xFFECEBE8), radius = radius * 1.12f, center = center)
     drawCircle(color = bgColor, radius = radius, center = center)
 
     val paint = android.graphics.Paint().apply {
         isAntiAlias = true
         color = android.graphics.Color.WHITE
-        textSize = radius * 1.15f
+        textSize = radius * 1.12f
         textAlign = android.graphics.Paint.Align.CENTER
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     val textY = center.y - (paint.descent() + paint.ascent()) / 2f
     drawContext.canvas.nativeCanvas.drawText(badge.classification.symbol, center.x, textY, paint)
-}
-
-/**
- * Animated vertical Stockfish Evaluation Bar showing White vs. Black Expected Points.
- */
-@Composable
-fun VerticalEvalBar(
-    score: EngineScore,
-    wdl: WdlScore?,
-    isWhiteToMove: Boolean,
-    flipped: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val targetWhiteFrac = WinProbability.evalBarWhiteFraction(score, wdl, isWhiteToMove)
-    val animatedWhiteFrac by animateFloatAsState(
-        targetValue = targetWhiteFrac,
-        animationSpec = tween(durationMillis = 320),
-        label = "evalBar"
-    )
-
-    val label = score.formatDisplay(isWhiteToMove).replace("+", "")
-    val whiteAdvantage = targetWhiteFrac >= 0.5f
-
-    Box(
-        modifier = modifier
-            .width(24.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF1F242B))
-            .border(1.dp, ApexColors.Border, RoundedCornerShape(6.dp))
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val whiteHeight = size.height * animatedWhiteFrac
-            if (!flipped) {
-                // White at bottom
-                drawRect(
-                    color = Color(0xFFF3F4F6),
-                    topLeft = Offset(0f, size.height - whiteHeight),
-                    size = Size(size.width, whiteHeight)
-                )
-            } else {
-                // White at top
-                drawRect(
-                    color = Color(0xFFF3F4F6),
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, whiteHeight)
-                )
-            }
-            // Midline tick
-            drawLine(
-                color = Color(0x66888888),
-                start = Offset(0f, size.height / 2f),
-                end = Offset(size.width, size.height / 2f),
-                strokeWidth = 1.5f
-            )
-        }
-
-        val labelAtBottom = (whiteAdvantage && !flipped) || (!whiteAdvantage && flipped)
-        Text(
-            text = label,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (whiteAdvantage) Color(0xFF111827) else Color(0xFFF3F4F6),
-            maxLines = 1,
-            modifier = Modifier
-                .align(if (labelAtBottom) Alignment.BottomCenter else Alignment.TopCenter)
-                .padding(vertical = 3.dp)
-        )
-    }
-}
-
-/**
- * Interactive advantage timeline graph for Post-Game Review.
- * Tapping or dragging along the chart jumps straight to that ply.
- */
-@Composable
-fun AdvantageEvalGraph(
-    whiteEpSeries: List<Double>,
-    selectedPlyIndex: Int,
-    classifications: List<MoveClassification>,
-    onSelectPly: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (whiteEpSeries.isEmpty()) return
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF12171B))
-            .border(1.dp, ApexColors.Border, RoundedCornerShape(10.dp))
-            .pointerInput(whiteEpSeries.size) {
-                detectTapGestures { offset ->
-                    val idx = ((offset.x / size.width) * (whiteEpSeries.size - 1))
-                        .toInt()
-                        .coerceIn(0, whiteEpSeries.lastIndex)
-                    onSelectPly(idx + 1)
-                }
-            }
-    ) {
-        val w = size.width
-        val h = size.height
-        val midY = h / 2f
-        val count = whiteEpSeries.size
-        val stepX = if (count > 1) w / (count - 1) else w
-
-        // White advantage fill path (from y = ep down to bottom)
-        val fillPath = Path().apply {
-            moveTo(0f, h)
-            for (i in 0 until count) {
-                val x = i * stepX
-                val y = (1.0 - whiteEpSeries[i].coerceIn(0.02, 0.98)).toFloat() * h
-                lineTo(x, y)
-            }
-            lineTo(w, h)
-            close()
-        }
-        drawPath(fillPath, color = Color(0xFFE8ECEF))
-
-        // Midline (0.0 equal)
-        drawLine(
-            color = Color(0x8864748B),
-            start = Offset(0f, midY),
-            end = Offset(w, midY),
-            strokeWidth = 1.5f
-        )
-
-        // Curve stroke
-        val linePath = Path().apply {
-            for (i in 0 until count) {
-                val x = i * stepX
-                val y = (1.0 - whiteEpSeries[i].coerceIn(0.02, 0.98)).toFloat() * h
-                if (i == 0) moveTo(x, y) else lineTo(x, y)
-            }
-        }
-        drawPath(linePath, color = ApexColors.EmeraldPrimary, style = Stroke(width = 2.5f))
-
-        // Key-moment dots (Blunders, Mistakes, Brilliant, Great)
-        for (i in classifications.indices) {
-            val c = classifications[i]
-            if (c.isKeyError || c == MoveClassification.BRILLIANT || c == MoveClassification.GREAT) {
-                val x = i * stepX
-                val y = (1.0 - whiteEpSeries[i].coerceIn(0.02, 0.98)).toFloat() * h
-                drawCircle(color = Color(c.colorHex), radius = 4.5f, center = Offset(x, y))
-            }
-        }
-
-        // Current selected ply scrubber line
-        if (selectedPlyIndex in 1..count) {
-            val sx = (selectedPlyIndex - 1) * stepX
-            drawLine(
-                color = ApexColors.GoldAccent,
-                start = Offset(sx, 0f),
-                end = Offset(sx, h),
-                strokeWidth = 3f
-            )
-        }
-    }
 }

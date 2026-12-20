@@ -148,7 +148,7 @@ fun AnalysisScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 VerticalEvalBar(
                     score = uiState.topScore,
@@ -165,6 +165,8 @@ fun AnalysisScreen(
                     showCoordinates = settings.showCoordinates,
                     showLegalMoves = settings.showLegalMoves,
                     autoQueen = settings.autoQueen,
+                    hapticsEnabled = settings.hapticsEnabled,
+                    cornerRadius = 0.dp,
                     lastMoveFrom = uiState.lastMove?.from,
                     lastMoveTo = uiState.lastMove?.to,
                     arrows = uiState.arrows,
@@ -250,13 +252,13 @@ fun AnalysisScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (whiteWinning) Color(0xFFF1F5F9) else Color(0xFF1E293B)
+                                color = if (whiteWinning) ApexColors.EvalBarWhite else ApexColors.EvalBarBlack
                             ) {
                                 Text(
                                     text = scoreText,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = com.apexchess.app.ui.theme.ApexTextStyles.TabularMove,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (whiteWinning) Color(0xFF0F172A) else Color(0xFFF8FAFC),
+                                    color = if (whiteWinning) Color(0xFF262421) else ApexColors.EvalBarWhite,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }

@@ -80,7 +80,7 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF152920), Color(0xFF161E24))
+                                colors = listOf(Color(0xFF262421), Color(0xFF2D2B28))
                             )
                         )
                         .padding(18.dp)

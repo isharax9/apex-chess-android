@@ -313,7 +313,7 @@ fun GameReviewScreen(
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     VerticalEvalBar(
                         score = whiteScore,
@@ -330,6 +330,8 @@ fun GameReviewScreen(
                         showCoordinates = settings.showCoordinates,
                         showLegalMoves = settings.showLegalMoves,
                         autoQueen = settings.autoQueen,
+                        hapticsEnabled = settings.hapticsEnabled,
+                        cornerRadius = 0.dp,
                         lastMoveFrom = lastMove?.from,
                         lastMoveTo = lastMove?.to,
                         arrows = uiState.activeArrows,
@@ -496,7 +498,7 @@ private fun AccuracyMiniCard(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(if (isWhite) Color.White else Color(0xFF1F2937))
+                            .background(if (isWhite) ApexColors.EvalBarWhite else ApexColors.EvalBarBlack)
                             .border(1.dp, ApexColors.Border, CircleShape)
                     )
                     Text(label, style = MaterialTheme.typography.labelLarge, color = ApexColors.TextPrimary, maxLines = 1)
@@ -505,7 +507,7 @@ private fun AccuracyMiniCard(
             }
             Text(
                 text = String.format("%.1f%%", accuracy),
-                style = MaterialTheme.typography.titleLarge,
+                style = com.apexchess.app.ui.theme.ApexTextStyles.TabularStat,
                 color = if (accuracy >= 80.0) ApexColors.EmeraldPrimary else ApexColors.GoldAccent
             )
         }

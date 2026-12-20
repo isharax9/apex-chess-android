@@ -2,9 +2,11 @@ package com.apexchess.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -57,7 +59,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Edge-to-edge matte-dark status (#302E2B) and navigation (#262421) bar styling
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(0xFF302E2B.toInt()),
+            navigationBarStyle = SystemBarStyle.dark(0xFF262421.toInt())
+        )
         val app = application as ApexChessApplication
         setContent {
             ApexChessTheme {
@@ -108,8 +114,22 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         navController.navigate("review_detail/$gameId")
     }
 
+    fun updateAppSettings(transform: (AppSettings) -> AppSettings) {
+        scope.launch {
+            app.settingsRepository.update(transform)
+            val updated = transform(settings)
+            app.stockfishService.configureResources(
+                threads = updated.engineThreads,
+                hashMb = updated.engineHashMb
+            )
+        }
+    }
+
+    val isFullScreenPlay = currentRoute?.startsWith("play/") == true
+
     Scaffold(
         containerColor = ApexColors.Background,
+        contentWindowInsets = if (isFullScreenPlay) WindowInsets(0, 0, 0, 0) else ScaffoldDefaultsInsets(),
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
@@ -128,7 +148,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                                 selectedTextColor = ApexColors.EmeraldPrimary,
                                 unselectedIconColor = ApexColors.TextMuted,
                                 unselectedTextColor = ApexColors.TextMuted,
-                                indicatorColor = ApexColors.EmeraldPrimary.copy(alpha = 0.14f)
+                                indicatorColor = ApexColors.EmeraldPrimary.copy(alpha = 0.16f)
                             )
                         )
                     }
@@ -215,16 +235,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     SettingsScreen(
                         settings = settings,
                         engineVersion = engineVersion,
-                        onUpdateSettings = { transform ->
-                            scope.launch {
-                                app.settingsRepository.update(transform)
-                                val updated = transform(settings)
-                                app.stockfishService.configureResources(
-                                    threads = updated.engineThreads,
-                                    hashMb = updated.engineHashMb
-                                )
-                            }
-                        }
+                        onUpdateSettings = ::updateAppSettings
                     )
                 }
 
@@ -255,12 +266,20 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                         onMove = playVm::onPlayerMove,
                         onHint = playVm::requestHint,
                         onTakeBack = playVm::takeBackMove,
+                        onStepBack = playVm::stepBack,
+                        onStepForward = playVm::stepForward,
                         onShowFollowUp = playVm::showRefutationFollowUp,
                         onJumpToPly = playVm::jumpToPly,
                         onFlip = playVm::toggleFlip,
                         onResign = playVm::resign,
                         onDraw = playVm::declareDraw,
-                        onRematch = { playVm.startNewMatch(mode, botId, color, tc) },
+                        onRematch = { playVm.startNewMatch(uiState.mode, uiState.bot.id, uiState.playerColor, uiState.timeControl) },
+                        onStartNewMatch = { newMode, newBot, newColor, newTc ->
+                            playVm.startNewMatch(newMode, newBot, newColor, newTc)
+                        },
+                        onRefreshEvalBar = playVm::refreshEvalBar,
+                        onExportPgn = playVm::exportCurrentPgn,
+                        onUpdateSettings = ::updateAppSettings,
                         onReviewGame = ::openGameReview,
                         onBack = { navController.popBackStack() }
                     )
@@ -299,3 +318,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         }
     }
 }
+
+@Composable
+private fun ScaffoldDefaultsInsets(): WindowInsets =
+    androidx.compose.material3.ScaffoldDefaults.contentWindowInsets

@@ -410,12 +410,18 @@ class PlayViewModel(
         if (!state.isPlayersTurn || state.isBotThinking || state.outcome.isOver) return
         viewModelScope.launch {
             ensureEngineReady()
-            val level = state.nextHintLevel
+            // In Standard Bot / OTB mode, tapping Hint immediately draws Stockfish's pv[0] best-move arrow.
+            // In Coach mode, step progressively through Idea -> Piece -> Exact Move.
+            val level = if (state.mode == PlayMode.COACH) state.nextHintLevel else HintLevel.EXACT_MOVE
             val hint = app.coachEngine.generateHint(state.liveBoard, level, app.stockfishService)
-            val next = when (level) {
-                HintLevel.IDEA -> HintLevel.PIECE
-                HintLevel.PIECE -> HintLevel.EXACT_MOVE
-                HintLevel.EXACT_MOVE -> HintLevel.EXACT_MOVE
+            val next = if (state.mode == PlayMode.COACH) {
+                when (level) {
+                    HintLevel.IDEA -> HintLevel.PIECE
+                    HintLevel.PIECE -> HintLevel.EXACT_MOVE
+                    HintLevel.EXACT_MOVE -> HintLevel.EXACT_MOVE
+                }
+            } else {
+                HintLevel.EXACT_MOVE
             }
             _uiState.update {
                 it.copy(
@@ -426,6 +432,48 @@ class PlayViewModel(
                 )
             }
         }
+    }
+
+    fun stepBack() {
+        val s = _uiState.value
+        if (s.viewingPly > 0) jumpToPly(s.viewingPly - 1)
+    }
+
+    fun stepForward() {
+        val s = _uiState.value
+        if (s.viewingPly < s.moves.size) jumpToPly(s.viewingPly + 1)
+    }
+
+    fun refreshEvalBar() {
+        val s = _uiState.value
+        if (s.outcome.isOver || s.isBotThinking) return
+        viewModelScope.launch {
+            ensureEngineReady()
+            preEvaluatePositionForCoach(s.liveBoard)
+        }
+    }
+
+    fun exportCurrentPgn(): String {
+        val state = _uiState.value
+        val whiteName = when {
+            state.mode == PlayMode.OTB -> "White"
+            state.playerColor == PieceColor.WHITE -> "You"
+            else -> state.bot.name
+        }
+        val blackName = when {
+            state.mode == PlayMode.OTB -> "Black"
+            state.playerColor == PieceColor.BLACK -> "You"
+            else -> state.bot.name
+        }
+        return PgnCodec.export(
+            moves = state.moves,
+            whiteName = whiteName,
+            blackName = blackName,
+            result = state.outcome.pgnResult,
+            event = "Apex Chess · ${state.mode.label}",
+            eco = state.opening?.eco,
+            opening = state.opening?.name
+        )
     }
 
     fun takeBackMove() {
