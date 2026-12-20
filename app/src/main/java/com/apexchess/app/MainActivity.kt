@@ -83,6 +83,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
 
     val engineState by app.stockfishService.state.collectAsStateWithLifecycle()
     val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val activeGame by app.activeGameRepository.activeGame.collectAsStateWithLifecycle(initialValue = null)
     val profile by app.progressionRepository.observeProfile().collectAsStateWithLifecycle(initialValue = UserProfileEntity())
     val allGames by app.gameRepository.observeAllGames().collectAsStateWithLifecycle(initialValue = emptyList())
     val recentGames by app.gameRepository.observeRecentGames(6).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -184,9 +185,12 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 HomeScreen(
                     profile = profile,
                     engineState = engineState,
+                    activeGame = activeGame,
                     dailyPuzzle = dailyPuzzle,
                     allGames = allGames,
                     recentGames = recentGames,
+                    onResumeActiveGame = { navController.navigate("play_resume") },
+                    onDiscardActiveGame = { app.clearActiveGameAsync() },
                     onOpenProfile = { navController.navigate("profile") },
                     onOpenDailyPuzzle = {
                         if (dailyPuzzle != null) {
@@ -328,7 +332,8 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 SettingsScreen(
                     settings = settings,
                     engineVersion = engineVersion,
-                    onUpdateSettings = ::updateAppSettings
+                    onUpdateSettings = ::updateAppSettings,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -367,6 +372,45 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     lesson = lesson,
                     settings = settings,
                     onCompleted = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("play_resume") {
+                val playVm: PlayViewModel = viewModel(factory = PlayViewModel.Factory(app))
+                val uiState by playVm.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(Unit) {
+                    val saved = app.activeGameRepository.getSnapshot()
+                    if (saved != null) {
+                        playVm.resumeSavedGame(saved)
+                    } else {
+                        playVm.startNewMatch(PlayMode.BOT, "bot_nadia", PieceColor.WHITE, TimeControl.RAPID_10_0)
+                    }
+                }
+
+                PlayScreen(
+                    uiState = uiState,
+                    settings = settings,
+                    onMove = playVm::onPlayerMove,
+                    onHint = playVm::requestHint,
+                    onTakeBack = playVm::takeBackMove,
+                    onStepBack = playVm::stepBack,
+                    onStepForward = playVm::stepForward,
+                    onShowFollowUp = playVm::showRefutationFollowUp,
+                    onJumpToPly = playVm::jumpToPly,
+                    onFlip = playVm::toggleFlip,
+                    onResign = playVm::resign,
+                    onDraw = playVm::declareDraw,
+                    onRematch = { playVm.startNewMatch(uiState.mode, uiState.bot.id, uiState.playerColor, uiState.timeControl) },
+                    onStartNewMatch = { newMode, newBot, newColor, newTc ->
+                        playVm.startNewMatch(newMode, newBot, newColor, newTc)
+                    },
+                    onRefreshEvalBar = playVm::refreshEvalBar,
+                    onExportPgn = playVm::exportCurrentPgn,
+                    onUpdateSettings = ::updateAppSettings,
+                    onDismissGameOverModal = playVm::dismissGameOverModal,
+                    onReviewGame = ::openGameReview,
                     onBack = { navController.popBackStack() }
                 )
             }

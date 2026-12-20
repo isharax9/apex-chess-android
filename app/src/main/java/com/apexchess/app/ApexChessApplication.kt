@@ -6,6 +6,8 @@ import com.apexchess.app.core.engine.StockfishService
 import com.apexchess.app.data.GameRepository
 import com.apexchess.app.data.ProgressionRepository
 import com.apexchess.app.data.local.ChessDatabase
+import com.apexchess.app.data.preferences.ActiveGameRepository
+import com.apexchess.app.data.preferences.ActiveGameSnapshot
 import com.apexchess.app.data.preferences.SettingsRepository
 import com.apexchess.app.domain.bots.BotMoveSelector
 import com.apexchess.app.domain.coach.CoachEngine
@@ -23,6 +25,8 @@ class ApexChessApplication : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var activeGameRepository: ActiveGameRepository
         private set
     lateinit var stockfishService: StockfishService
         private set
@@ -48,6 +52,7 @@ class ApexChessApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository(this)
+        activeGameRepository = ActiveGameRepository(this)
         stockfishService = StockfishService(this)
         openingBook = runCatching { OpeningBook.loadFromAssets(this) }
             .getOrElse { OpeningBook(emptyList()) }
@@ -70,6 +75,14 @@ class ApexChessApplication : Application() {
                 hashMb = prefs.engineHashMb
             )
         }
+    }
+
+    fun saveActiveGameAsync(snapshot: ActiveGameSnapshot) {
+        appScope.launch { activeGameRepository.save(snapshot) }
+    }
+
+    fun clearActiveGameAsync() {
+        appScope.launch { activeGameRepository.clear() }
     }
 
     override fun onTerminate() {

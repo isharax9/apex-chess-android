@@ -172,7 +172,7 @@ fun MoreScreen(
                             Icon(Icons.Rounded.Palette, null, tint = ApexColors.EmeraldPrimary, modifier = Modifier.size(26.dp))
                         }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
-                        MoreMenuRow("Apex AI & App Settings", "CPU threads, memory hash, review depth", onOpenSettings) {
+                        MoreMenuRow("Apex AI & App Settings", "${profile.displayName} · 4 AI profiles & preferences", onOpenSettings) {
                             Icon(Icons.Rounded.Settings, null, tint = ApexColors.TextSecondary, modifier = Modifier.size(26.dp))
                         }
                     }

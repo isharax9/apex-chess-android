@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,14 +33,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.apexchess.app.data.preferences.ApexAiProfile
+import com.apexchess.app.ui.screens.settings.ApexAiProfileInfoDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -210,46 +212,55 @@ fun GameOptionsBottomSheet(
 
             HorizontalDivider(color = ApexColors.Border)
 
-            // Apex AI Engine Resource Controls
-            Text("Apex AI Performance", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Threads", style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary)
-                    Text("${settings.engineThreads}", style = MaterialTheme.typography.labelLarge, color = ApexColors.EmeraldPrimary)
+            // Apex AI Engine 4 Friendly Profiles
+            var infoProfile by remember { mutableStateOf<ApexAiProfile?>(null) }
+            Text("Apex AI Engine Profile", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in ApexAiProfile.entries.chunked(2)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (profile in row) {
+                            val selected = settings.aiProfile == profile
+                            val accent = Color(profile.accentHex)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) accent.copy(alpha = 0.18f) else ApexColors.Background)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) accent else ApexColors.Border,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { onUpdateSettings { it.withAiProfile(profile) } }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(profile.title, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                                    Text(profile.strengthLabel, style = MaterialTheme.typography.labelSmall, color = if (selected) accent else ApexColors.TextSecondary, maxLines = 1)
+                                }
+                                IconButton(onClick = { infoProfile = profile }, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Rounded.Info, "Info", tint = ApexColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
                 }
-                Slider(
-                    value = settings.engineThreads.toFloat(),
-                    onValueChange = { v -> onUpdateSettings { it.copy(engineThreads = v.roundToInt().coerceIn(1, 8)) } },
-                    valueRange = 1f..8f,
-                    steps = 6,
-                    colors = SliderDefaults.colors(
-                        thumbColor = ApexColors.EmeraldPrimary,
-                        activeTrackColor = ApexColors.EmeraldPrimary
-                    )
-                )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Hash Memory", style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary)
-                    Text("${settings.engineHashMb} MB", style = MaterialTheme.typography.labelLarge, color = ApexColors.EmeraldPrimary)
-                }
-                Slider(
-                    value = settings.engineHashMb.toFloat(),
-                    onValueChange = { v ->
-                        val snapped = (v.roundToInt() / 16).coerceIn(1, 16) * 16
-                        onUpdateSettings { it.copy(engineHashMb = snapped) }
+            val showing = infoProfile
+            if (showing != null) {
+                ApexAiProfileInfoDialog(
+                    profile = showing,
+                    isSelected = settings.aiProfile == showing,
+                    onSelect = {
+                        onUpdateSettings { it.withAiProfile(showing) }
+                        infoProfile = null
                     },
-                    valueRange = 16f..256f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = ApexColors.EmeraldPrimary,
-                        activeTrackColor = ApexColors.EmeraldPrimary
-                    )
+                    onDismiss = { infoProfile = null }
                 )
             }
         }

@@ -28,7 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.apexchess.app.core.engine.EngineState
 import com.apexchess.app.data.local.GameEntity
 import com.apexchess.app.data.local.UserProfileEntity
+import com.apexchess.app.data.preferences.ActiveGameSnapshot
 import com.apexchess.app.domain.bots.BotCatalog
 import com.apexchess.app.domain.progression.ProgressionEngine
 import com.apexchess.app.domain.progression.RatingCategory
@@ -87,9 +90,12 @@ import com.apexchess.app.ui.theme.ApexTextStyles
 fun HomeScreen(
     profile: UserProfileEntity,
     engineState: EngineState,
+    activeGame: ActiveGameSnapshot?,
     dailyPuzzle: ChessPuzzle?,
     allGames: List<GameEntity>,
     recentGames: List<GameEntity>,
+    onResumeActiveGame: () -> Unit,
+    onDiscardActiveGame: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenDailyPuzzle: () -> Unit,
     onOpenPuzzles: () -> Unit,
@@ -196,6 +202,112 @@ fun HomeScreen(
                         onClick = onStartQuickCoach
                     ) {
                         CoachAvatarIllustration(size = 60.dp)
+                    }
+                }
+            }
+
+            // 1.5. Continue Previous Game Card (appears automatically when an unfinished game exists!)
+            if (activeGame != null && activeGame.moveCount > 0) {
+                item {
+                    val bot = remember(activeGame.botId) { BotCatalog.findById(activeGame.botId) }
+                    val opponentLabel = if (activeGame.modeName == "OTB") "Pass & Play" else "${bot.name} (${bot.elo})"
+                    val turnLabel = if (activeGame.moveCount % 2 == 0) "White to move" else "Black to move"
+
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Continue Previous Game",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ApexColors.GoldAccent,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Move ${activeGame.fullMoveNumber} · $turnLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ApexColors.TextSecondary
+                            )
+                        }
+
+                        DepthCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(88.dp),
+                            cornerRadius = 15.dp,
+                            accentGlow = ApexColors.GoldAccent,
+                            highlightedBorder = ApexColors.GoldAccent.copy(alpha = 0.72f),
+                            onClick = onResumeActiveGame
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ApexColors.GoldAccent.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (activeGame.modeName == "COACH") {
+                                        CoachAvatarIllustration(size = 44.dp)
+                                    } else {
+                                        PlayBotMascotIllustration(size = 44.dp, accentColor = Color(bot.accentHex))
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = opponentLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = activeGame.openingName ?: "${activeGame.moveCount} plies played · Saved automatically",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ApexColors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                TactileSquareIconButton(
+                                    onClick = onDiscardActiveGame,
+                                    size = 34.dp,
+                                    cornerRadius = 8.dp,
+                                    faceTop = Color(0xFF474440),
+                                    faceBottom = Color(0xFF353330),
+                                    ledgeColor = Color(0xFF211F1D)
+                                ) {
+                                    Icon(Icons.Rounded.Close, "Discard", tint = ApexColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+
+                                Tactile3DButton(
+                                    onClick = onResumeActiveGame,
+                                    height = 42.dp,
+                                    cornerRadius = 10.dp,
+                                    modifier = Modifier.width(96.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Text("Resume", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -561,6 +673,16 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("New Game", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary, fontWeight = FontWeight.ExtraBold)
+                if (activeGame != null && activeGame.moveCount > 0) {
+                    val savedBot = BotCatalog.findById(activeGame.botId)
+                    PlaySheetOptionCard(
+                        title = "Continue Previous Game",
+                        subtitle = "${if (activeGame.modeName == "OTB") "Pass & Play" else savedBot.name} · Move ${activeGame.fullMoveNumber}",
+                        onClick = { showPlayPickerSheet = false; onResumeActiveGame() }
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = ApexColors.GoldAccent, modifier = Modifier.size(34.dp))
+                    }
+                }
                 PlaySheetOptionCard(
                     title = "Play Bots",
                     subtitle = "20 Apex AI opponents from 250 to 3400+ Elo",
@@ -731,7 +853,7 @@ fun RatingMiniCard(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = if (category == RatingCategory.PUZZLES) "$gamesCount solved" else if (gamesCount == 0) "Play" else "$gamesCount games",
+                    text = if (category == RatingCategory.PUZZLES) "$gamesCount solved" else if (gamesCount == 0) "Play" else "$gamesCount game${if (gamesCount == 1) "" else "s"}",
                     fontSize = 10.sp,
                     color = accent.copy(alpha = 0.85f),
                     fontWeight = FontWeight.SemiBold

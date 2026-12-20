@@ -18,6 +18,7 @@ import com.apexchess.app.core.engine.EngineState
 import com.apexchess.app.core.engine.SearchParams
 import com.apexchess.app.core.engine.WdlScore
 import com.apexchess.app.data.local.GameEntity
+import com.apexchess.app.data.preferences.ActiveGameSnapshot
 import com.apexchess.app.domain.bots.BotCatalog
 import com.apexchess.app.domain.bots.BotProfile
 import com.apexchess.app.domain.coach.ArrowStyle
@@ -149,6 +150,7 @@ class PlayViewModel(
         preMoveEvalFen = null
 
         val bot = BotCatalog.findById(botId)
+        app.clearActiveGameAsync()
         _uiState.value = PlayUiState(
             mode = mode,
             bot = bot,
@@ -172,6 +174,97 @@ class PlayViewModel(
                 preEvaluatePositionForCoach(current.liveBoard)
             }
         }
+    }
+
+    /**
+     * Restores an interrupted match seamlessly from its saved ActiveGameSnapshot.
+     */
+    fun resumeSavedGame(snapshot: ActiveGameSnapshot) {
+        botTurnJob?.cancel()
+        clockJob?.cancel()
+        followUpJob?.cancel()
+        quickReviewJob?.cancel()
+        lastBotEpLoss = 0.0
+        preMoveEvalFen = null
+
+        val mode = runCatching { PlayMode.valueOf(snapshot.modeName) }.getOrDefault(PlayMode.BOT)
+        val bot = BotCatalog.findById(snapshot.botId)
+        val playerColor = runCatching { PieceColor.valueOf(snapshot.playerColorName) }.getOrDefault(PieceColor.WHITE)
+        val tc = runCatching { TimeControl.valueOf(snapshot.timeControlName) }.getOrDefault(TimeControl.UNLIMITED)
+
+        val states = mutableListOf(BoardState.initial())
+        val moves = mutableListOf<ChessMove>()
+        val sans = mutableListOf<String>()
+        var cursor = BoardState.initial()
+
+        if (snapshot.uciMovesJoined.isNotBlank()) {
+            for (uci in snapshot.uciMovesJoined.trim().split(' ')) {
+                val m = MoveGenerator.findMoveByUci(cursor, uci) ?: break
+                sans.add(SanFormatter.toSan(cursor, m))
+                cursor = MoveGenerator.applyMove(cursor, m)
+                moves.add(m)
+                states.add(cursor)
+            }
+        }
+
+        val outcome = MoveGenerator.evaluateOutcome(cursor)
+        val opening = app.openingBook.identifyOpening(moves.map { it.toUci() })
+
+        _uiState.value = PlayUiState(
+            mode = mode,
+            bot = bot,
+            playerColor = playerColor,
+            flipped = snapshot.flipped,
+            timeControl = tc,
+            whiteTimeMs = snapshot.whiteTimeMs,
+            blackTimeMs = snapshot.blackTimeMs,
+            states = states,
+            moves = moves,
+            sanMoves = sans,
+            viewingPly = moves.size,
+            opening = opening,
+            outcome = outcome,
+            usedHintsOrTakebacks = snapshot.usedHintsOrTakebacks,
+            botQuip = if (mode == PlayMode.OTB) null else "Welcome back! Picking up right where we left off."
+        )
+
+        if (outcome.isOver) {
+            handleGameFinished(outcome)
+            return
+        }
+
+        viewModelScope.launch {
+            ensureEngineReady()
+            app.stockfishService.newGame()
+            if (tc != TimeControl.UNLIMITED) startClockLoop()
+
+            val current = _uiState.value
+            if (current.mode != PlayMode.OTB && current.liveBoard.sideToMove != current.playerColor) {
+                triggerBotMove()
+            } else if (current.mode == PlayMode.COACH) {
+                preEvaluatePositionForCoach(current.liveBoard)
+            }
+        }
+    }
+
+    private fun persistActiveSnapshot() {
+        val s = _uiState.value
+        if (s.outcome.isOver || s.moves.isEmpty()) return
+        app.saveActiveGameAsync(
+            ActiveGameSnapshot(
+                modeName = s.mode.name,
+                botId = s.bot.id,
+                playerColorName = s.playerColor.name,
+                timeControlName = s.timeControl.name,
+                uciMovesJoined = s.moves.joinToString(" ") { it.toUci() },
+                whiteTimeMs = s.whiteTimeMs,
+                blackTimeMs = s.blackTimeMs,
+                flipped = s.flipped,
+                usedHintsOrTakebacks = s.usedHintsOrTakebacks,
+                openingName = s.opening?.name,
+                updatedAtEpochMs = System.currentTimeMillis()
+            )
+        )
     }
 
     fun onPlayerMove(move: ChessMove) {
@@ -224,6 +317,7 @@ class PlayViewModel(
             handleGameFinished(outcome)
             return
         }
+        persistActiveSnapshot()
 
         when (state.mode) {
             PlayMode.OTB -> Unit
@@ -381,6 +475,7 @@ class PlayViewModel(
                 handleGameFinished(outcome)
                 return@launch
             }
+            persistActiveSnapshot()
 
             // Pre-compute baseline evaluation for player's upcoming turn (for Eval Bar & instant Coach feedback)
             val prefs = app.settingsRepository.settings.first()
@@ -527,6 +622,12 @@ class PlayViewModel(
             )
         }
 
+        if (_uiState.value.moves.isEmpty()) {
+            app.clearActiveGameAsync()
+        } else {
+            persistActiveSnapshot()
+        }
+
         if (_uiState.value.mode == PlayMode.COACH) {
             viewModelScope.launch {
                 ensureEngineReady()
@@ -599,6 +700,7 @@ class PlayViewModel(
         clockJob?.cancel()
         botTurnJob?.cancel()
         quickReviewJob?.cancel()
+        app.clearActiveGameAsync()
         _uiState.update {
             it.copy(
                 showGameOverModal = true,
@@ -841,6 +943,7 @@ class PlayViewModel(
     }
 
     override fun onCleared() {
+        persistActiveSnapshot()
         botTurnJob?.cancel()
         clockJob?.cancel()
         followUpJob?.cancel()

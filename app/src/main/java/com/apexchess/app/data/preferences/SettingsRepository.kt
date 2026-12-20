@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.apexchess.app.core.engine.defaultMobileThreads
 import com.apexchess.app.domain.review.ReviewSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -26,6 +25,77 @@ enum class BoardPalette(
     MIDNIGHT("Midnight Obsidian", 0xFFAEB8C4, 0xFF4B5563, 0xFF60A5FA, 0xFF3B82F6)
 }
 
+/**
+ * 4 consumer-friendly Apex AI performance profiles so regular players never have to guess
+ * technical CPU thread counts or hash table megabytes.
+ */
+enum class ApexAiProfile(
+    val title: String,
+    val tagline: String,
+    val detailedDescription: String,
+    val bestFor: String,
+    val batteryLabel: String,
+    val strengthLabel: String,
+    val accentHex: Long,
+    val threads: Int,
+    val hashMb: Int,
+    val reviewSpeed: ReviewSpeed
+) {
+    BATTERY_SAVER(
+        title = "Battery Saver",
+        tagline = "Cool, quiet & ultra-efficient",
+        detailedDescription = "Runs Apex AI lightly on a single core with a compact position memory. Your phone stays cool and battery lasts for hours while opponents, hints, and fast game reviews remain responsive.",
+        bestFor = "Flights, commuting, and casual offline games when battery life matters most.",
+        batteryLabel = "Ultra Low",
+        strengthLabel = "Club Strong",
+        accentHex = 0xFF1BADA6,
+        threads = 1,
+        hashMb = 32,
+        reviewSpeed = ReviewSpeed.FAST
+    ),
+    BALANCED(
+        title = "Balanced",
+        tagline = "Smooth everyday play & reviews",
+        detailedDescription = "The recommended sweet spot for daily play. Gives Apex AI brisk calculation speed and smart position caching so coaching hints, puzzles, and Game Review feel snappy without noticeable battery drain.",
+        bestFor = "Everyday bot matches, Coach mode, tactical puzzles, and regular post-game reviews.",
+        batteryLabel = "Low",
+        strengthLabel = "Master",
+        accentHex = 0xFF81B64C,
+        threads = 2,
+        hashMb = 64,
+        reviewSpeed = ReviewSpeed.BALANCED
+    ),
+    TOURNAMENT_PRO(
+        title = "Tournament Pro",
+        tagline = "Deeper calculation & sharper reviews",
+        detailedDescription = "Allocates multiple CPU cores and a larger thinking memory so Apex AI looks significantly deeper down forcing lines, spots subtle positional inaccuracies, and delivers richer Game Reviews.",
+        bestFor = "Serious improvement, dissecting critical mistakes, and challenging 2000+ Elo bots.",
+        batteryLabel = "Moderate",
+        strengthLabel = "Grandmaster",
+        accentHex = 0xFFF0A500,
+        threads = 4,
+        hashMb = 128,
+        reviewSpeed = ReviewSpeed.DEEP
+    ),
+    GRANDMASTER_MAX(
+        title = "Grandmaster Max",
+        tagline = "Maximum on-device neural power",
+        detailedDescription = "Unleashes flagship multi-core performance and maximum memory cache for Apex AI. Calculates multi-line variations at full neural strength—ideal on high-end phones, though it uses more battery.",
+        bestFor = "Deep Analysis Lab exploration, tough endgames, and facing Apex AI Max (3400+).",
+        batteryLabel = "High",
+        strengthLabel = "3400+ Peak",
+        accentHex = 0xFFA855F7,
+        threads = 6,
+        hashMb = 256,
+        reviewSpeed = ReviewSpeed.DEEP
+    );
+
+    companion object {
+        fun fromNameOrDefault(name: String?): ApexAiProfile =
+            entries.firstOrNull { it.name == name } ?: BALANCED
+    }
+}
+
 data class AppSettings(
     val boardPalette: BoardPalette = BoardPalette.EMERALD,
     val showCoordinates: Boolean = true,
@@ -36,10 +106,18 @@ data class AppSettings(
     val showEvalBarInBotGames: Boolean = false,
     val useFigurineNotation: Boolean = true,
     val showMoveTrails: Boolean = true,
-    val engineThreads: Int = defaultMobileThreads(),
-    val engineHashMb: Int = 64,
-    val reviewSpeed: ReviewSpeed = ReviewSpeed.FAST
-)
+    val aiProfile: ApexAiProfile = ApexAiProfile.BALANCED,
+    val engineThreads: Int = ApexAiProfile.BALANCED.threads,
+    val engineHashMb: Int = ApexAiProfile.BALANCED.hashMb,
+    val reviewSpeed: ReviewSpeed = ApexAiProfile.BALANCED.reviewSpeed
+) {
+    fun withAiProfile(profile: ApexAiProfile): AppSettings = copy(
+        aiProfile = profile,
+        engineThreads = profile.threads,
+        engineHashMb = profile.hashMb,
+        reviewSpeed = profile.reviewSpeed
+    )
+}
 
 class SettingsRepository(private val context: Context) {
 
@@ -53,12 +131,14 @@ class SettingsRepository(private val context: Context) {
         val SHOW_EVAL_BAR_BOT = booleanPreferencesKey("show_eval_bar_bot")
         val USE_FIGURINE_NOTATION = booleanPreferencesKey("use_figurine_notation")
         val SHOW_MOVE_TRAILS = booleanPreferencesKey("show_move_trails")
+        val AI_PROFILE = stringPreferencesKey("ai_profile")
         val ENGINE_THREADS = intPreferencesKey("engine_threads")
         val ENGINE_HASH_MB = intPreferencesKey("engine_hash_mb")
         val REVIEW_SPEED = stringPreferencesKey("review_speed")
     }
 
     val settings: Flow<AppSettings> = context.chessDataStore.data.map { prefs ->
+        val profile = ApexAiProfile.fromNameOrDefault(prefs[Keys.AI_PROFILE])
         AppSettings(
             boardPalette = prefs[Keys.BOARD_PALETTE]?.let { name ->
                 BoardPalette.entries.firstOrNull { it.name == name }
@@ -71,16 +151,18 @@ class SettingsRepository(private val context: Context) {
             showEvalBarInBotGames = prefs[Keys.SHOW_EVAL_BAR_BOT] ?: false,
             useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
             showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
-            engineThreads = prefs[Keys.ENGINE_THREADS] ?: defaultMobileThreads(),
-            engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: 64,
+            aiProfile = profile,
+            engineThreads = prefs[Keys.ENGINE_THREADS] ?: profile.threads,
+            engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: profile.hashMb,
             reviewSpeed = prefs[Keys.REVIEW_SPEED]?.let { name ->
                 ReviewSpeed.entries.firstOrNull { it.name == name }
-            } ?: ReviewSpeed.FAST
+            } ?: profile.reviewSpeed
         )
     }
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         context.chessDataStore.edit { prefs ->
+            val currentProfile = ApexAiProfile.fromNameOrDefault(prefs[Keys.AI_PROFILE])
             val current = AppSettings(
                 boardPalette = prefs[Keys.BOARD_PALETTE]?.let { n ->
                     BoardPalette.entries.firstOrNull { it.name == n }
@@ -93,11 +175,12 @@ class SettingsRepository(private val context: Context) {
                 showEvalBarInBotGames = prefs[Keys.SHOW_EVAL_BAR_BOT] ?: false,
                 useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
                 showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
-                engineThreads = prefs[Keys.ENGINE_THREADS] ?: defaultMobileThreads(),
-                engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: 64,
+                aiProfile = currentProfile,
+                engineThreads = prefs[Keys.ENGINE_THREADS] ?: currentProfile.threads,
+                engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: currentProfile.hashMb,
                 reviewSpeed = prefs[Keys.REVIEW_SPEED]?.let { n ->
                     ReviewSpeed.entries.firstOrNull { it.name == n }
-                } ?: ReviewSpeed.FAST
+                } ?: currentProfile.reviewSpeed
             )
             val updated = transform(current)
             prefs[Keys.BOARD_PALETTE] = updated.boardPalette.name
@@ -109,6 +192,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.SHOW_EVAL_BAR_BOT] = updated.showEvalBarInBotGames
             prefs[Keys.USE_FIGURINE_NOTATION] = updated.useFigurineNotation
             prefs[Keys.SHOW_MOVE_TRAILS] = updated.showMoveTrails
+            prefs[Keys.AI_PROFILE] = updated.aiProfile.name
             prefs[Keys.ENGINE_THREADS] = updated.engineThreads.coerceIn(1, 8)
             prefs[Keys.ENGINE_HASH_MB] = updated.engineHashMb.coerceIn(16, 256)
             prefs[Keys.REVIEW_SPEED] = updated.reviewSpeed.name

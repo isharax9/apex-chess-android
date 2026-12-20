@@ -56,6 +56,10 @@ elseif(ANDROID_ABI STREQUAL "x86_64")
     )
 endif()
 
+target_link_options(stockfish_jni PRIVATE
+    -Wl,-z,max-page-size=16384
+)
+
 target_link_libraries(stockfish_jni
     log
     android
