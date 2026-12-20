@@ -12,3 +12,6 @@ captures/
 *.ap_
 *.dex
 *.nnue
+*.jks
+*.keystore
+.superpowers/
