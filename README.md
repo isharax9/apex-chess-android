@@ -11,7 +11,15 @@ This repository (`isharax9/apex-chess-android`) is the Android application modul
 
 ## 📋 Release Changelog
 
-### `v1.3.0` *(2026-12-20)* — One-Tap Backup & Restore, Interactive Eval Bar Tutorial, Multi-Bot Home Showcase & 9-Level Custom Coach *(Latest)*
+### `v1.3.1` *(2026-12-21)* — Readable Hints, Uncut Scrollable Coach Advice & Airtight TTS Lifecycle *(Latest)*
+- **Larger, High-Contrast Bot Game Hints**: Upgraded Bot-mode in-game hints from `labelSmall` to crisp `14.5sp` white text with a lightbulb icon inside a fixed-height scrollable banner (0px board shift) and tap-to-expand dialog.
+- **Full, Never-Cut-Off Coach Advice & Game Review Explanations**: Removed `...` truncation across **Game Review**, **Live Coaching Sessions**, **Lessons**, and **Puzzles** — all Coach bubbles now scroll smoothly inside fixed-height cards and tap to open a full-text **Coach Advice** dialog.
+- **Airtight TTS Stop & Muted Default**:
+  - Default TTS settings (`coachVoiceEnabled` and `announceMovesEnabled`) are now **muted (`false`) by default** in Settings.
+  - Instantly stops active TTS speech on Back navigation, tab switching, screen disposal (`PlayScreen`, `LessonPlayScreen`, `PuzzleSolveScreen`, `SettingsScreen`), app backgrounding (`onPause` / `onStop`), and toggling TTS off—preventing queued/async speech from leaking across windows.
+- **Cleaner Learn Path**: Removed the duplicate featured Eval Bar card from Learn and placed the **Quick Guide** right inside Lesson `0. How the Eval Bar Works`.
+
+### `v1.3.0` *(2026-12-20)* — One-Tap Backup & Restore, Interactive Eval Bar Tutorial, Multi-Bot Home Showcase & 9-Level Custom Coach
 - **One-Tap Backup & Restore (JSON / PGN)** in Settings (`BackupManager`):
   - **Backup JSON**: Exports your complete local profile, Elo ratings, daily streak, bot crowns, puzzle & lesson progress, unlocked awards, settings, and every game (with full move-by-move reviews) via Android's native file picker—zero storage permissions required.
   - **Restore JSON**: Atomically validates and restores a saved Apex Chess backup with full foreign-key remapping and corrupt-file protection.

@@ -86,6 +86,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onPause() {
+        (application as? ApexChessApplication)?.coachVoiceSpeaker?.stop()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        (application as? ApexChessApplication)?.coachVoiceSpeaker?.stop()
+        super.onStop()
+    }
 }
 
 @Composable
@@ -139,6 +149,11 @@ private fun ApexChessRoot(app: ApexChessApplication) {
     val navBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
     val showBottomBar = LiquidNavTab.entries.any { it.route == currentRoute }
+
+    // Immediately silence any active TTS utterance whenever the user navigates back or switches screens
+    LaunchedEffect(currentRoute) {
+        app.coachVoiceSpeaker.stop()
+    }
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -195,6 +210,9 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 rate = updated.coachVoiceRate,
                 pitch = updated.coachVoicePitch
             )
+            if (!updated.coachVoiceEnabled && !updated.announceMovesEnabled) {
+                app.coachVoiceSpeaker.stop()
+            }
             app.stockfishService.configureResources(
                 threads = updated.engineThreads,
                 hashMb = updated.engineHashMb

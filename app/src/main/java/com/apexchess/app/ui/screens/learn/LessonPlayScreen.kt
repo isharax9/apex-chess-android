@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,6 +77,10 @@ fun LessonPlayScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onDispose { app.coachVoiceSpeaker.stop() }
+    }
 
     var stepIndex by remember(lesson.id) { mutableIntStateOf(0) }
     val step = lesson.steps[stepIndex.coerceIn(0, lesson.steps.lastIndex)]
@@ -200,13 +207,15 @@ fun LessonPlayScreen(
             )
         }
 
-        // Fixed-height Coach Explanation Card (prevents board shift across lesson steps)
+        // Fixed-height scrollable Coach Explanation Card (full text readable, 0px board shift)
+        val msgScroll = rememberScrollState()
+        LaunchedEffect(statusMessage) { msgScroll.scrollTo(0) }
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = ApexColors.Surface,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(86.dp)
+                .height(92.dp)
                 .padding(horizontal = 12.dp)
                 .border(
                     1.dp,
@@ -217,14 +226,14 @@ fun LessonPlayScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(msgScroll)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ApexColors.TextPrimary,
-                    maxLines = 3
+                    color = ApexColors.TextPrimary
                 )
             }
         }

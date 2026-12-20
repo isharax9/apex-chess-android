@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -29,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +80,10 @@ fun PuzzleSolveScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onDispose { app.coachVoiceSpeaker.stop() }
+    }
 
     var currentPuzzle by remember(initialPuzzle.id) { mutableStateOf(initialPuzzle) }
     var board by remember(currentPuzzle.id) { mutableStateOf(FenCodec.parse(currentPuzzle.fen)) }
@@ -269,25 +276,28 @@ fun PuzzleSolveScreen(
             madeMistake -> ApexColors.CrimsonBlunder
             else -> ApexColors.GoldAccent
         }
+        val puzzleScroll = rememberScrollState()
+        LaunchedEffect(feedbackText, showHintArrow) { puzzleScroll.scrollTo(0) }
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = ApexColors.Surface,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(78.dp)
+                .height(86.dp)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(puzzleScroll)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(feedbackText, style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary, maxLines = 2)
+                Text(feedbackText, style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary)
                 if (showHintArrow && !currentPuzzle.hintText.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(currentPuzzle.hintText!!, style = MaterialTheme.typography.labelSmall, color = ApexColors.SkyGreat, maxLines = 1)
+                    Spacer(Modifier.height(3.dp))
+                    Text(currentPuzzle.hintText!!, style = MaterialTheme.typography.bodyMedium, color = ApexColors.SkyGreat)
                 }
             }
         }

@@ -53,6 +53,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import androidx.compose.ui.window.Dialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.apexchess.app.ApexChessApplication
 import com.apexchess.app.BuildConfig
 import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.data.preferences.ApexAiProfile
@@ -111,6 +113,9 @@ fun SettingsScreen(
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    DisposableEffect(Unit) {
+        onDispose { (context.applicationContext as? ApexChessApplication)?.coachVoiceSpeaker?.stop() }
+    }
     var inspectingProfile by remember { mutableStateOf<ApexAiProfile?>(null) }
     var showEngineOverviewInfo by remember { mutableStateOf(false) }
     var backupStatusText by remember { mutableStateOf<String?>(null) }

@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.apexchess.app.core.chess.ChessMove
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
@@ -701,10 +705,15 @@ private fun GuidedWalkthroughStage(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            // Illustrated Coach Commentary Bubble
+            // Illustrated Coach Commentary Bubble (full scrollable explanation — never cut off with "...")
+            val coachExplainScroll = rememberScrollState()
+            LaunchedEffect(ply?.plyIndex, showExpandedExplain) {
+                coachExplainScroll.scrollTo(0)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(118.dp)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -715,10 +724,15 @@ private fun GuidedWalkthroughStage(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFFF5F4F0),
                     shadowElevation = 4.dp,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onToggleExplain() }
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (ply != null) {
@@ -731,7 +745,8 @@ private fun GuidedWalkthroughStage(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -746,7 +761,9 @@ private fun GuidedWalkthroughStage(
                                         text = "$displaySan is ${ply.classification.label.lowercase()}",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = Color(0xFF1F1D1A),
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Surface(
@@ -766,19 +783,31 @@ private fun GuidedWalkthroughStage(
                                     )
                                 }
                             }
-                            Text(
-                                text = ply.coachExplanation,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF2C2A27),
-                                maxLines = if (showExpandedExplain) 6 else 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(coachExplainScroll)
+                            ) {
+                                Text(
+                                    text = ply.coachExplanation,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
+                                    color = Color(0xFF262421)
+                                )
+                            }
                         } else {
-                            Text(
-                                text = "Starting position — tap Next to walk through the game move by move.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF262421)
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Text(
+                                    text = "Starting position — tap Next to walk through the game move by move.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFF262421)
+                                )
+                            }
                         }
                     }
                 }
@@ -917,6 +946,59 @@ private fun GuidedWalkthroughStage(
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold
                     )
+                }
+            }
+        }
+    }
+
+    if (showExpandedExplain && ply != null) {
+        val displaySan = if (settings.useFigurineNotation) SanFormatter.toFigurineSan(ply.sanMove) else ply.sanMove
+        Dialog(onDismissRequest = onToggleExplain) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF252320),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color(ply.classification.colorHex).copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CoachAvatarIllustration(size = 42.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "$displaySan is ${ply.classification.label.lowercase()}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Eval ${ply.scoreAfterForWhite.formatDisplay(isWhiteToMove = true)}",
+                                style = ApexTextStyles.TabularMove,
+                                color = Color(ply.classification.colorHex),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Text(
+                        text = ply.coachExplanation,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = ApexColors.TextPrimary
+                    )
+                    Tactile3DButton(
+                        onClick = onToggleExplain,
+                        height = 46.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Close", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

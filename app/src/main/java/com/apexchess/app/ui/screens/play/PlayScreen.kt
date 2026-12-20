@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,16 +25,20 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
@@ -46,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.apexchess.app.ApexChessApplication
 import com.apexchess.app.core.chess.ChessMove
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
@@ -120,10 +129,19 @@ fun PlayScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val voiceSpeaker = remember(context) {
+        (context.applicationContext as? ApexChessApplication)?.coachVoiceSpeaker
+    }
+
+    // Immediately stop any active TTS speech the moment the player leaves this match screen
+    DisposableEffect(Unit) {
+        onDispose { voiceSpeaker?.stop() }
+    }
 
     var showOptionsSheet by remember { mutableStateOf(false) }
     var showCoachSettingsSheet by remember { mutableStateOf(false) }
     var showNewGameSheet by remember { mutableStateOf(false) }
+    var expandedCoachMessage by remember { mutableStateOf<String?>(null) }
 
     val isCoachMode = uiState.mode == PlayMode.COACH
     val showVerticalEvalBar = !isCoachMode && settings.showEvalBarInBotGames
@@ -236,7 +254,7 @@ fun PlayScreen(
         }
 
         // 2. Fixed-Height Contextual Header Slot (locks chessboard Y-position with 0px vertical jitter!)
-        val headerSlotHeight = if (isCoachMode) 136.dp else 54.dp
+        val headerSlotHeight = if (isCoachMode) 152.dp else 66.dp
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -253,39 +271,66 @@ fun PlayScreen(
                 CoachDualBubbleHeader(
                     uiState = uiState,
                     onTakeBack = onTakeBack,
-                    onShowFollowUp = onShowFollowUp
+                    onShowFollowUp = onShowFollowUp,
+                    onExpandMessage = { full -> expandedCoachMessage = full }
                 )
             } else if (uiState.activeHint != null) {
+                val hintScroll = rememberScrollState()
+                LaunchedEffect(uiState.activeHint.message) { hintScroll.scrollTo(0) }
                 Surface(
-                    color = ApexColors.Surface,
+                    color = Color(0xFF1F2B36),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 50.dp, max = 62.dp)
                         .padding(horizontal = 10.dp)
-                        .border(1.dp, ApexColors.SkyGreat.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
-                    shape = RoundedCornerShape(10.dp)
+                        .border(1.2.dp, ApexColors.SkyGreat.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                        .clickable { expandedCoachMessage = uiState.activeHint.message },
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(
-                        text = uiState.activeHint.message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexColors.SkyGreat,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lightbulb,
+                            contentDescription = "Hint",
+                            tint = ApexColors.SkyGreat,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(hintScroll)
+                        ) {
+                            Text(
+                                text = uiState.activeHint.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 14.5.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
                 }
             } else if (uiState.mode == PlayMode.BOT && !uiState.botQuip.isNullOrBlank()) {
                 Surface(
-                    color = ApexColors.Surface.copy(alpha = 0.72f),
+                    color = ApexColors.Surface.copy(alpha = 0.80f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(11.dp)
                 ) {
                     Text(
                         text = "${uiState.bot.name}: ${uiState.botQuip}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ApexColors.TextSecondary,
-                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 13.5.sp,
+                        lineHeight = 18.sp,
+                        color = ApexColors.TextPrimary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -574,13 +619,61 @@ fun PlayScreen(
             onStartMatch = onStartNewMatch
         )
     }
+
+    // Full Coach Advice / Hint Dialog (tap any lengthy Coach bubble or Hint card to read full text)
+    val fullMsg = expandedCoachMessage
+    if (!fullMsg.isNullOrBlank()) {
+        Dialog(onDismissRequest = { expandedCoachMessage = null }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF252320),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, ApexColors.SkyGreat.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CoachAvatarIllustration(size = 42.dp)
+                        Text(
+                            text = "Coach Advice",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Text(
+                        text = fullMsg,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = ApexColors.TextPrimary
+                    )
+                    Button(
+                        onClick = { expandedCoachMessage = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Got It", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun CoachDualBubbleHeader(
     uiState: PlayUiState,
     onTakeBack: () -> Unit,
-    onShowFollowUp: () -> Unit
+    onShowFollowUp: () -> Unit,
+    onExpandMessage: (String) -> Unit
 ) {
     val feedback = uiState.coachFeedback
     val hint = uiState.activeHint
@@ -593,6 +686,11 @@ private fun CoachDualBubbleHeader(
 
     val hasBottomBubble = !bottomBubbleText.isNullOrBlank()
     val hasErrorActions = feedback != null && feedback.classification.isKeyError
+    val topScroll = rememberScrollState()
+    val bottomScroll = rememberScrollState()
+
+    LaunchedEffect(topBubbleText) { topScroll.scrollTo(0) }
+    LaunchedEffect(bottomBubbleText) { bottomScroll.scrollTo(0) }
 
     Row(
         modifier = Modifier
@@ -601,11 +699,13 @@ private fun CoachDualBubbleHeader(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        CoachAvatarIllustration(size = 58.dp)
+        CoachAvatarIllustration(size = 56.dp)
 
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Bottom)
         ) {
             AnimatedContent(
                 targetState = topBubbleText,
@@ -614,26 +714,42 @@ private fun CoachDualBubbleHeader(
                         slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 5 })
                         .togetherWith(fadeOut(tween(120)))
                 },
+                modifier = Modifier.weight(1f, fill = false),
                 label = "coachTopBubble"
             ) { text ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFFF5F4F0),
                     shadowElevation = 4.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onExpandMessage(text) }
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF22201D),
-                            fontWeight = FontWeight.Medium,
-                            maxLines = if (hasBottomBubble || hasErrorActions) 2 else 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        val maxTextHeight = when {
+                            hasBottomBubble && hasErrorActions -> 46.dp
+                            hasBottomBubble -> 66.dp
+                            hasErrorActions -> 82.dp
+                            else -> 118.dp
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = maxTextHeight)
+                                .verticalScroll(topScroll)
+                        ) {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 13.5.sp,
+                                lineHeight = 18.sp,
+                                color = Color(0xFF22201D),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                         if (hasErrorActions) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (feedback!!.refutationPvUci.isNotEmpty()) {
@@ -664,17 +780,26 @@ private fun CoachDualBubbleHeader(
                         shape = RoundedCornerShape(14.dp),
                         color = Color.White,
                         shadowElevation = 5.dp,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onExpandMessage(reply) }
                     ) {
-                        Text(
-                            text = reply,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF1F1D1A),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = if (hasErrorActions) 1 else 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 42.dp)
+                                .verticalScroll(bottomScroll)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = reply,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                color = Color(0xFF1F1D1A),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

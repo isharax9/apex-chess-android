@@ -132,6 +132,9 @@ class PlayViewModel(
     private var clockJob: Job? = null
     private var followUpJob: Job? = null
     private var quickReviewJob: Job? = null
+    private var moveFeedbackJob: Job? = null
+    @Volatile
+    private var isScreenActive: Boolean = true
     private var lastBotEpLoss: Double = 0.0
 
     // Cached pre-move eval for instant Coach feedback
@@ -178,7 +181,9 @@ class PlayViewModel(
             } else if (current.mode == PlayMode.COACH) {
                 preEvaluatePositionForCoach(current.liveBoard)
                 val prefs = app.settingsRepository.settings.first()
-                app.coachVoiceSpeaker.speak("Hello there. Play any move at all, this game is just for practice.", prefs.coachVoiceEnabled)
+                if (isScreenActive) {
+                    app.coachVoiceSpeaker.speak("Hello there. Play any move at all, this game is just for practice.", prefs.coachVoiceEnabled)
+                }
             }
         }
     }
@@ -394,7 +399,9 @@ class PlayViewModel(
             }
 
             val prefs = app.settingsRepository.settings.first()
-            app.coachVoiceSpeaker.speak(feedback.explanation, prefs.coachVoiceEnabled)
+            if (isScreenActive) {
+                app.coachVoiceSpeaker.speak(feedback.explanation, prefs.coachVoiceEnabled)
+            }
 
             // Short breathing room so player sees Coach badge before bot responds (unless they hit Retry!)
             delay(if (feedback.canRetry) 1400L else 550L)
@@ -494,7 +501,7 @@ class PlayViewModel(
 
             // Pre-compute baseline evaluation for player's upcoming turn (for Eval Bar & instant Coach feedback)
             val prefs = app.settingsRepository.settings.first()
-            if (replyComment != null && prefs.coachVoiceEnabled) {
+            if (isScreenActive && replyComment != null && prefs.coachVoiceEnabled) {
                 app.coachVoiceSpeaker.speak(replyComment, true, android.speech.tts.TextToSpeech.QUEUE_ADD)
             }
             if (snapshot.mode == PlayMode.COACH || prefs.showEvalBarInBotGames) {
@@ -575,7 +582,7 @@ class PlayViewModel(
                 )
             }
             val prefs = app.settingsRepository.settings.first()
-            if (prefs.coachVoiceEnabled && state.mode == PlayMode.COACH) {
+            if (isScreenActive && prefs.coachVoiceEnabled && state.mode == PlayMode.COACH) {
                 app.coachVoiceSpeaker.speak(hint.message, true)
             }
         }
@@ -710,10 +717,12 @@ class PlayViewModel(
     }
 
     fun abortMatch() {
+        isScreenActive = false
         clockJob?.cancel()
         botTurnJob?.cancel()
         followUpJob?.cancel()
         quickReviewJob?.cancel()
+        moveFeedbackJob?.cancel()
         app.coachVoiceSpeaker.stop()
         app.clearActiveGameAsync()
     }
@@ -775,7 +784,7 @@ class PlayViewModel(
                     hapticsEnabled = prefs.hapticsEnabled,
                     hapticIntensity = prefs.hapticIntensity
                 )
-                if (prefs.announceMovesEnabled) {
+                if (isScreenActive && prefs.announceMovesEnabled) {
                     val spokenEnd = when (outcome.termination) {
                         GameTermination.RESIGNED -> if (isVictory == true) "Opponent resigned. You win!" else "Game resigned."
                         GameTermination.TIMEOUT -> if (outcome.winner == PieceColor.WHITE) "Time out. White wins." else "Time out. Black wins."
@@ -1000,7 +1009,8 @@ class PlayViewModel(
         mode: PlayMode,
         playerColor: PieceColor
     ) {
-        viewModelScope.launch {
+        moveFeedbackJob?.cancel()
+        moveFeedbackJob = viewModelScope.launch {
             val prefs = app.settingsRepository.settings.first()
             val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
             val isCheck = MoveGenerator.isInCheck(boardAfter)
@@ -1023,7 +1033,7 @@ class PlayViewModel(
                 hapticIntensity = prefs.hapticIntensity
             )
 
-            if (prefs.announceMovesEnabled) {
+            if (isScreenActive && prefs.announceMovesEnabled) {
                 val spoken = ChessSpeechFormatter.formatMoveAnnouncement(
                     boardBefore = boardBefore,
                     move = move,
@@ -1043,12 +1053,14 @@ class PlayViewModel(
     }
 
     override fun onCleared() {
+        isScreenActive = false
         persistActiveSnapshot()
         app.coachVoiceSpeaker.stop()
         botTurnJob?.cancel()
         clockJob?.cancel()
         followUpJob?.cancel()
         quickReviewJob?.cancel()
+        moveFeedbackJob?.cancel()
         super.onCleared()
     }
 
