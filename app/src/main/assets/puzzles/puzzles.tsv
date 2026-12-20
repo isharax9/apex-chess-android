@@ -1,0 +1,127 @@
+id	rating	theme	title	fen	solutionUci	hint
+puz_001	400	Mate in 1	Back-Rank Rook Mate	6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1	d1d8	Black's pawns trap the king on the 8th rank.
+puz_002	410	Mate in 1	Back-Rank Rook Mate (Black)	3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1	d8d1	White's pawns trap the king on the 8th rank.
+puz_003	420	Mate in 1	Queen Kiss of Death	6k1/8/6K1/8/8/8/1Q6/8 w - - 0 1	b2g7	Your king protects g7—slide the queen along the diagonal right in front.
+puz_004	430	Mate in 1	Queen Kiss of Death (Black)	8/1q6/8/8/8/6k1/8/6K1 b - - 0 1	b7g2	Your king protects g7—slide the queen along the diagonal right in front.
+puz_005	440	Mate in 1	Ladder Mate Finish	4k3/1R6/8/8/8/8/8/R5K1 w - - 0 1	a1a8	Your rook on b7 seals the 7th rank; deliver mate on the 8th.
+puz_006	450	Mate in 1	Ladder Mate Finish (Black)	r5k1/8/8/8/8/8/1r6/4K3 b - - 0 1	a8a1	Your rook on b7 seals the 7th rank; deliver mate on the 8th.
+puz_007	460	Mate in 1	Scholar's Mate	r1bqk1nr/pppp1ppp/2n5/2b1p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4	h5f7	Your bishop on c4 defends the f7 square.
+puz_008	470	Mate in 1	Scholar's Mate (Black)	rnb1k1nr/pppp1ppp/8/2b1p3/2B1P2q/2N5/PPPP1PPP/R1BQK1NR b KQkq - 4 4	h4f2	Your bishop on c4 defends the f7 square.
+puz_009	480	Mate in 1	Edge-of-Board Rook Mate	5k2/8/5K2/8/8/8/8/R7 w - - 0 1	a1a8	Your king takes away all 7th-rank escape squares.
+puz_010	490	Mate in 1	Edge-of-Board Rook Mate (Black)	r7/8/8/8/8/5k2/8/5K2 b - - 0 1	a8a1	Your king takes away all 7th-rank escape squares.
+puz_011	500	Mate in 1	Arabian Mate	7k/8/5N2/8/8/8/8/6RK w - - 0 1	g1g8	The knight on f6 defends g8 and covers h7.
+puz_012	510	Mate in 1	Arabian Mate (Black)	6rk/8/8/8/8/5n2/8/7K b - - 0 1	g8g1	The knight on f6 defends g8 and covers h7.
+puz_013	520	Mate in 1	Smothered Knight Mate	6rk/6pp/8/6N1/8/8/6PP/6K1 w - - 0 1	g5f7	Black's rook and pawns smother the king in the corner!
+puz_014	530	Mate in 1	Smothered Knight Mate (Black)	6k1/6pp/8/8/6n1/8/6PP/6RK b - - 0 1	g4f2	White's rook and pawns smother the king in the corner!
+puz_015	540	Mate in 1	Queen & Pawn Mate	6k1/7p/5P2/8/8/8/4Q3/6K1 w - - 0 1	e2e8	Your f6 pawn seals g7 while e8 delivers back-rank checkmate!
+puz_016	550	Mate in 1	Queen & Pawn Mate (Black)	6k1/4q3/8/8/8/5p2/7P/6K1 b - - 0 1	e7e1	Your f6 pawn seals g7 while e8 delivers back-rank checkmate!
+puz_017	560	Mate in 1	Battery Checkmate on g7	r2q1rk1/ppp2p1p/2n5/3p4/8/2Q5/PBPP1PPP/R4RK1 w - - 0 1	c3g7	Your bishop on b2 supports the queen on g7 for checkmate!
+puz_018	570	Mate in 1	Battery Checkmate on g7 (Black)	r4rk1/pbpp1ppp/2q5/8/3P4/2N5/PPP2P1P/R2Q1RK1 b - - 0 1	c6g2	Your bishop on b2 supports the queen on g7 for checkmate!
+puz_019	580	Hanging Piece	Capture the Free Queen	6k1/5ppp/8/8/3q4/8/5PPP/3R2K1 w - - 0 1	d1d4	Black left their queen completely undefended on the d-file!
+puz_020	590	Hanging Piece	Capture the Free Queen (Black)	3r2k1/5ppp/8/3Q4/8/8/5PPP/6K1 b - - 0 1	d8d5	White left their queen completely undefended on the d-file!
+puz_021	600	Mate in 1	Promotion Checkmate	6k1/4Pppp/8/8/8/8/5PPP/6K1 w - - 0 1	e7e8q	Promote your pawn to a queen for instant back-rank checkmate!
+puz_022	610	Mate in 1	Promotion Checkmate (Black)	6k1/5ppp/8/8/8/8/4pPPP/6K1 b - - 0 1	e2e1q	Promote your pawn to a queen for instant back-rank checkmate!
+puz_023	660	Fork	Royal Knight Fork	4k3/8/4q3/8/2N5/8/8/6K1 w - - 0 1	c4d6	Jump your knight to attack the king and queen at the same time.
+puz_024	670	Fork	Royal Knight Fork (Black)	6k1/8/8/2n5/8/4Q3/8/4K3 b - - 0 1	c5d3	Jump your knight to attack the king and queen at the same time.
+puz_025	685	Fork	Classic c7 Fork	r3k3/pp3ppp/8/1N6/8/8/PPP2PPP/4K3 w - - 0 1	b5c7	Fork the enemy king on e8 and rook on a8.
+puz_026	695	Fork	Classic c7 Fork (Black)	4k3/ppp2ppp/8/8/1n6/8/PP3PPP/R3K3 b - - 0 1	b4c2	Fork the enemy king on e8 and rook on a8.
+puz_027	710	Pin	Pin the Queen to the King	4k3/8/4q3/8/8/8/8/R5K1 w - - 0 1	a1e1	Slide your rook to the e-file to pin Black's queen.
+puz_028	720	Pin	Pin the Queen to the King (Black)	r5k1/8/8/8/8/4Q3/8/4K3 b - - 0 1	a8e8	Slide your rook to the e-file to pin White's queen.
+puz_029	735	Skewer	Back-Rank Skewer	4k2r/8/8/8/8/8/8/R5K1 w - - 0 1	a1a8	Check the king along the 8th rank to win the rook behind it.
+puz_030	745	Skewer	Back-Rank Skewer (Black)	r5k1/8/8/8/8/8/8/4K2R b - - 0 1	a8a1	Check the king along the 8th rank to win the rook behind it.
+puz_031	760	Fork	Queen Fork of King & Rook	r7/5kpp/8/8/8/8/3Q1PPP/6K1 w - - 0 1	d2d5	Check the king on f7 while simultaneously attacking the rook on a8!
+puz_032	770	Fork	Queen Fork of King & Rook (Black)	6k1/3q1ppp/8/8/8/8/5KPP/R7 b - - 0 1	d7d4	Check the king on f7 while simultaneously attacking the rook on a8!
+puz_033	785	Mate in 1	Hook Mate Finish	7k/5pp1/5N2/4P3/8/8/8/R6K w - - 0 1	a1a8	Knight on f6 covers h7 and g8 while your rook delivers mate on a8.
+puz_034	795	Mate in 1	Hook Mate Finish (Black)	r6k/8/8/8/4p3/5n2/5PP1/7K b - - 0 1	a8a1	Knight on f6 covers h7 and g8 while your rook delivers mate on a8.
+puz_035	810	Mate in 1	Epaulette Checkmate	3rkr2/Q7/4K3/8/8/8/8/8 w - - 0 1	a7e7	Black's own rooks block d8 and f8; your king defends e7.
+puz_036	820	Mate in 1	Epaulette Checkmate (Black)	8/8/8/8/8/4k3/q7/3RKR2 b - - 0 1	a2e2	White's own rooks block d8 and f8; your king defends e7.
+puz_037	835	Fork	Pawn Fork	4k3/8/2n1b3/8/3P4/8/8/4K3 w - - 0 1	d4d5	Advance your pawn to attack both minor pieces at once!
+puz_038	845	Fork	Pawn Fork (Black)	4k3/8/8/3p4/8/2N1B3/8/4K3 b - - 0 1	d5d4	Advance your pawn to attack both minor pieces at once!
+puz_039	860	Skewer	Long Diagonal Skewer	q7/1k6/8/8/8/8/8/3B2K1 w - - 0 1	d1f3	Check the king along the long diagonal to win the queen behind it.
+puz_040	870	Skewer	Long Diagonal Skewer (Black)	3b2k1/8/8/8/8/8/1K6/Q7 b - - 0 1	d8f6	Check the king along the long diagonal to win the queen behind it.
+puz_041	885	Mate in 1	Swallow's Tail Mate	8/3p1p2/4k3/Q7/3P1P2/8/8/4K3 w - - 0 1	a5e5	Pawns on d7 and f7 block Black's retreat while your pawns defend e5!
+puz_042	895	Mate in 1	Swallow's Tail Mate (Black)	4k3/8/8/3p1p2/q7/4K3/3P1P2/8 b - - 0 1	a4e4	Pawns on d7 and f7 block White's retreat while your pawns defend e5!
+puz_043	910	Hanging Piece	Win the Exchange	6k1/5ppp/8/4r3/8/2B5/5PPP/6K1 w - - 0 1	c3e5	Your bishop can cleanly capture the undefended rook on e5.
+puz_044	920	Hanging Piece	Win the Exchange (Black)	6k1/5ppp/2b5/8/4R3/8/5PPP/6K1 b - - 0 1	c6e4	Your bishop can cleanly capture the undefended rook on e5.
+puz_045	960	Mate in 2	Queen Sacrifice Back-Rank	4r1k1/5ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1	d2d8 e8d8 d1d8	Sacrifice your queen on d8 to deflect the sole back-rank defender.
+puz_046	970	Mate in 2	Queen Sacrifice Back-Rank (Black)	3r2k1/3q1ppp/8/8/8/8/5PPP/4R1K1 b - - 0 1	d7d1 e1d1 d8d1	Sacrifice your queen on d8 to deflect the sole back-rank defender.
+puz_047	985	Mate in 2	Morphy's Opera Finish	4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16	b3b8 d7b8 d1d8	Sacrifice the queen on b8 to lure the knight away from d8.
+puz_048	995	Mate in 2	Morphy's Opera Finish (Black)	2kr4/ppp2ppp/1q6/4p3/4P1b1/4Q3/P2N1PPP/4KB1R b K - 1 16	b6b1 d2b1 d8d1	Sacrifice the queen on b8 to lure the knight away from d8.
+puz_049	1010	Mate in 2	Anastasia's Mate	5r1k/4N1pp/8/7Q/8/4R3/8/6K1 w - - 0 1	h5h7 h8h7 e3h3	Sacrifice your queen on h7 so the rook swings to h3 for checkmate!
+puz_050	1020	Mate in 2	Anastasia's Mate (Black)	6k1/8/4r3/8/7q/8/4n1PP/5R1K b - - 0 1	h4h2 h1h2 e6h6	Sacrifice your queen on h7 so the rook swings to h3 for checkmate!
+puz_051	1035	Mate in 2	Double Rook Back-Rank	5rk1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1	d2d8 f8d8 d1d8	Force the rook exchange on d8 so your second rook delivers mate.
+puz_052	1045	Mate in 2	Double Rook Back-Rank (Black)	3r2k1/3r1ppp/8/8/8/8/5PPP/5RK1 b - - 0 1	d7d1 f1d1 d8d1	Force the rook exchange on d8 so your second rook delivers mate.
+puz_053	1060	Mate in 2	Legal's Mate Finish	r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 1	d5f6 g7f6 c4f7	Ignore your queen! Jump the knight to f6+ and finish with Bxf7#.
+puz_054	1070	Mate in 2	Legal's Mate Finish (Black)	r2Bk2r/ppp2ppp/3p4/2bNp3/2Pnn1b1/3P4/PP2NPPP/R2QKB1R b KQkq - 1 1	d4f3 g2f3 c5f2	Ignore your queen! Jump the knight to f6+ and finish with Bxf7#.
+puz_055	1085	Fork	Knight Fork of King & Queen	4k3/1q6/8/8/4N3/8/8/4K3 w - - 0 1	e4d6	Jump to d6 to fork the Black king on e8 and queen on b7!
+puz_056	1095	Fork	Knight Fork of King & Queen (Black)	4k3/8/8/4n3/8/8/1Q6/4K3 b - - 0 1	e5d3	Jump to d6 to fork the White king on e8 and queen on b7!
+puz_057	1110	Discovered Attack	Discovered Check Wins Queen	4k3/8/1q6/8/8/4B3/4R3/4K3 w - - 0 1	e3c5	Move the bishop to c5 to attack the queen while your rook gives check!
+puz_058	1120	Discovered Attack	Discovered Check Wins Queen (Black)	4k3/4r3/4b3/8/8/1Q6/8/4K3 b - - 0 1	e6c4	Move the bishop to c5 to attack the queen while your rook gives check!
+puz_059	1135	Mate in 2	Back-Rank X-Ray Mate	2r3k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1	d2d8 c8d8 d1d8	Force the defender onto d8 so your second rook finishes the mate!
+puz_060	1145	Mate in 2	Back-Rank X-Ray Mate (Black)	3r2k1/3r1ppp/8/8/8/8/5PPP/2R3K1 b - - 0 1	d7d1 c1d1 d8d1	Force the defender onto d8 so your second rook finishes the mate!
+puz_061	1160	Mate in 2	Back-Rank Battery Mate	3r2k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1	e2e8 d8e8 e1e8	Sacrifice the queen on e8 so your rook finishes the back-rank mate.
+puz_062	1170	Mate in 2	Back-Rank Battery Mate (Black)	4r1k1/4qppp/8/8/8/8/5PPP/3R2K1 b - - 0 1	e7e1 d1e1 e8e1	Sacrifice the queen on e8 so your rook finishes the back-rank mate.
+puz_063	1185	Promotion	Underpromotion Knight Fork	8/1P1k4/2q5/8/8/8/8/4K3 w - - 0 1	b7b8n	Promote to a Knight to fork Black's king on d7 and queen on c6!
+puz_064	1195	Promotion	Underpromotion Knight Fork (Black)	4k3/8/8/8/8/2Q5/1p1K4/8 b - - 0 1	b2b1n	Promote to a Knight to fork White's king on d7 and queen on c6!
+puz_065	1210	Pin	Pile Up on the Pin	4k3/8/4r3/8/5P2/8/4R3/4K3 w - - 0 1	f4f5	Black's rook is pinned to the king—attack it with your f-pawn!
+puz_066	1220	Pin	Pile Up on the Pin (Black)	4k3/4r3/8/5p2/8/4R3/8/4K3 b - - 0 1	f5f4	White's rook is pinned to the king—attack it with your f-pawn!
+puz_067	1260	Mate in 2	Queen & Knight Corner Mate	6k1/5p1p/6p1/6N1/8/5Q2/5PPP/6K1 w - - 0 1	f3f7 g8h8 f7h7	Check on f7 to drive the king into the corner, then mate on h7.
+puz_068	1270	Mate in 2	Queen & Knight Corner Mate (Black)	6k1/5ppp/5q2/8/6n1/6P1/5P1P/6K1 b - - 0 1	f6f2 g1h1 f2h2	Check on f7 to drive the king into the corner, then mate on h7.
+puz_069	1285	Mate in 2	Boden's Queen Sacrifice	2kr3r/pp1pnppp/2p5/7q/1b1P1B2/2N2Q2/PPP2PPP/R3KB1R w KQ - 0 1	f3c6 b7c6 f1a6	Sacrifice your queen on c6 to open the crisscrossing bishop diagonals.
+puz_070	1295	Mate in 2	Boden's Queen Sacrifice (Black)	r3kb1r/ppp2ppp/2n2q2/1B1p1b2/7Q/2P5/PP1PNPPP/2KR3R b kq - 0 1	f6c3 b2c3 f8a3	Sacrifice your queen on c6 to open the crisscrossing bishop diagonals.
+puz_071	1310	Discovered Attack	Knight Unlocks the d-File	3r2k1/5ppp/8/3N4/8/8/5PPP/3R2K1 w - - 0 1	d5e7 g8f8 d1d8	Check with the knight while uncovering your rook's attack on d8.
+puz_072	1320	Discovered Attack	Knight Unlocks the d-File (Black)	3r2k1/5ppp/8/8/3n4/8/5PPP/3R2K1 b - - 0 1	d4e2 g1f1 d8d1	Check with the knight while uncovering your rook's attack on d8.
+puz_073	1335	Mate in 2	Back-Rank Deflection	1n3rk1/5ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1	d2d8 f8d8 d1d8	Sacrifice the queen on d8 to lure Black's rook off the back rank.
+puz_074	1345	Mate in 2	Back-Rank Deflection (Black)	3r2k1/3q1ppp/8/8/8/8/5PPP/1N3RK1 b - - 0 1	d7d1 f1d1 d8d1	Sacrifice the queen on d8 to lure White's rook off the back rank.
+puz_075	1360	Mate in 2	Battery & Back-Rank Combo	6rk/5ppp/8/8/8/2Q5/1B3PPP/3R2K1 w - - 0 1	c3g7 g8g7 d1d8	Sacrifice the queen on g7 to pull Black's rook away from the 8th rank!
+puz_076	1370	Mate in 2	Battery & Back-Rank Combo (Black)	3r2k1/1b3ppp/2q5/8/8/8/5PPP/6RK b - - 0 1	c6g2 g1g2 d8d1	Sacrifice the queen on g7 to pull White's rook away from the 8th rank!
+puz_077	1385	Fork	Queen Fork of King & Rook	1r3k2/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1	d1d6 f8g8 d6b8	Check the king on d6 while targeting the undefended rook on b8!
+puz_078	1395	Fork	Queen Fork of King & Rook (Black)	3q2k1/5ppp/8/8/8/8/5PPP/1R3K2 b - - 0 1	d8d3 f1g1 d3b1	Check the king on d6 while targeting the undefended rook on b8!
+puz_079	1410	Discovered Attack	Bishop Discovered Check	1r2k3/8/8/4B3/8/8/4R3/4K3 w - - 0 1	e5b8	Capture on b8 with discovered check from your rook on e2!
+puz_080	1420	Discovered Attack	Bishop Discovered Check (Black)	4k3/4r3/8/8/4b3/8/8/1R2K3 b - - 0 1	e4b1	Capture on b8 with discovered check from your rook on e2!
+puz_081	1435	Promotion	Rook Exchange Into Promotion	3r4/2P2kpp/8/8/8/8/5PPP/3R2K1 w - - 0 1	d1d8 f7e7 c7c8q	Capture the d8 rook first so your c-pawn queens cleanly.
+puz_082	1445	Promotion	Rook Exchange Into Promotion (Black)	3r2k1/5ppp/8/8/8/8/2p2KPP/3R4 b - - 0 1	d8d1 f2e2 c2c1q	Capture the d8 rook first so your c-pawn queens cleanly.
+puz_083	1460	Mate in 2	Overloaded Back-Rank	3r2k1/5ppp/8/8/q7/8/3Q1PPP/3R2K1 w - - 0 1	d2d8 a4e8 d8e8	Black's rook is overloaded—Qxd8+ forces Qe8 followed by Qxe8#!
+puz_084	1470	Mate in 2	Overloaded Back-Rank (Black)	3r2k1/3q1ppp/8/Q7/8/8/5PPP/3R2K1 b - - 0 1	d7d1 a5e1 d1e1	White's rook is overloaded—Qxd8+ forces Qe8 followed by Qxe8#!
+puz_085	1485	Mate in 2	Queen Infiltration Mate	5r1k/5p1p/4N3/8/8/8/5QPP/4R1K1 w - - 0 1	f2f6 h8g8 f6g7	Your knight controls g7—check on f6 to force the king onto g8, then Qg7#!
+puz_086	1495	Mate in 2	Queen Infiltration Mate (Black)	4r1k1/5qpp/8/8/8/4n3/5P1P/5R1K b - - 0 1	f7f3 h1g1 f3g2	Your knight controls g7—check on f6 to force the king onto g8, then Qg7#!
+puz_087	1510	Pin	Deadly e-File Pin	4k3/4q3/8/8/8/8/3R4/4K3 w - - 0 1	d2e2	Slide your rook to e2 to pin Black's queen directly to the king!
+puz_088	1520	Pin	Deadly e-File Pin (Black)	4k3/3r4/8/8/8/8/4Q3/4K3 b - - 0 1	d7e7	Slide your rook to e2 to pin White's queen directly to the king!
+puz_089	1560	Mate in 2	Smothered Queen Sacrifice	r4r1k/6pp/7N/8/8/1Q6/6PP/6K1 w - - 0 1	b3g8 f8g8 h6f7	Sacrifice your queen on g8 so Black's rook smothers the king, then Nf7#!
+puz_090	1570	Mate in 2	Smothered Queen Sacrifice (Black)	6k1/6pp/1q6/8/8/7n/6PP/R4R1K b - - 0 1	b6g1 f1g1 h3f2	Sacrifice your queen on g8 so White's rook smothers the king, then Nf7#!
+puz_091	1590	Mate in 3	Philidor's Smothered Mate	r4rk1/5Npp/8/8/8/1Q6/6PP/6K1 w - - 0 1	f7h6 g8h8 b3g8 f8g8 h6f7	Double check with Nh6+! Force Kh8, sacrifice Qg8+ Rxg8, and smother with Nf7#!
+puz_092	1600	Mate in 3	Philidor's Smothered Mate (Black)	6k1/6pp/1q6/8/8/8/5nPP/R4RK1 b - - 0 1	f2h3 g1h1 b6g1 f1g1 h3f2	Double check with Nh6+! Force Kh8, sacrifice Qg8+ Rxg8, and smother with Nf7#!
+puz_093	1620	Mate in 2	Rook & Queen Back-Rank Sacrifice	4rrk1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1	e2e8 f8e8 e1e8	Sacrifice the queen on e8 to clear the back rank for Rxe8#!
+puz_094	1630	Mate in 2	Rook & Queen Back-Rank Sacrifice (Black)	4r1k1/4qppp/8/8/8/8/5PPP/4RRK1 b - - 0 1	e7e1 f1e1 e8e1	Sacrifice the queen on e8 to clear the back rank for Rxe8#!
+puz_095	1650	Mate in 3	Anastasia's 3-Move Attack	5r1k/6pp/8/4N2Q/8/4R3/8/6K1 w - - 0 1	e5g6 h8g8 h5d5 f8f7 e3e8	Check with Ng6+ to force Kg8, Qd5+ forces Rf7, then Re8# delivers mate!
+puz_096	1660	Mate in 3	Anastasia's 3-Move Attack (Black)	6k1/8/4r3/8/4n2q/8/6PP/5R1K b - - 0 1	e4g3 h1g1 h4d4 f1f2 e6e1	Check with Ng6+ to force Kg8, Qd5+ forces Rf7, then Re8# delivers mate!
+puz_097	1680	Mate in 2	Queen Sacrifice Back-Rank	3rr1k1/5ppp/8/8/8/8/4QPPP/3RR1K1 w - - 0 1	e2e8 d8e8 e1e8	Sacrifice the queen on e8 to eliminate both defenders!
+puz_098	1690	Mate in 2	Queen Sacrifice Back-Rank (Black)	3rr1k1/4qppp/8/8/8/8/5PPP/3RR1K1 b - - 0 1	e7e1 d1e1 e8e1	Sacrifice the queen on e8 to eliminate both defenders!
+puz_099	1710	Deflection	Back-Rank Queen Trap	3r2k1/5ppp/8/8/8/3q4/3Q1PPP/3R2K1 w - - 0 1	d2d3 d8d3 d1d3	Black's rook cannot safely recapture because of back-rank pressure—win with Qxd3!
+puz_100	1720	Deflection	Back-Rank Queen Trap (Black)	3r2k1/3q1ppp/3Q4/8/8/8/5PPP/3R2K1 b - - 0 1	d7d6 d1d6 d8d6	White's rook cannot safely recapture because of back-rank pressure—win with Qxd3!
+puz_101	1740	Mate in 2	Long-Diagonal Pin Mate	6rk/5K1p/4N3/8/8/8/8/2B5 w - - 0 1	c1b2 g8g7 b2g7	Check on the long diagonal—Black's only block is Rg7, followed by Bxg7#!
+puz_102	1750	Mate in 2	Long-Diagonal Pin Mate (Black)	2b5/8/8/8/8/4n3/5k1P/6RK b - - 0 1	c8b7 g1g2 b7g2	Check on the long diagonal—White's only block is Rg7, followed by Bxg7#!
+puz_103	1770	Fork	Triple Royal Knight Fork	2r1k2r/pp3ppp/8/1N1q4/8/8/PP3PPP/R2Q1RK1 w k - 0 1	b5c7 c8c7 d1d5	Fork King, Queen, and Rook on c7—if Rxc7, Qxd5 wins the queen!
+puz_104	1780	Fork	Triple Royal Knight Fork (Black)	r2q1rk1/pp3ppp/8/8/1n1Q4/8/PP3PPP/2R1K2R b K - 0 1	b4c2 c1c2 d8d4	Fork King, Queen, and Rook on c7—if Rxc7, Qxd5 wins the queen!
+puz_105	1800	Mate in 2	Queen Endgame Box Mate	8/8/8/8/8/5K2/1Q6/5k2 w - - 0 1	b2e2 f1g1 e2g2	Drive the king to g1 with Qe2+, then deliver checkmate on g2!
+puz_106	1810	Mate in 2	Queen Endgame Box Mate (Black)	5K2/1q6/5k2/8/8/8/8/8 b - - 0 1	b7e7 f8g8 e7g7	Drive the king to g1 with Qe2+, then deliver checkmate on g2!
+puz_107	1830	Endgame	Classic Pawn Breakthrough	8/5ppp/8/5PPP/8/8/8/4K2k w - - 0 1	g5g6 f7g6 f5f6	Sacrifice the g-pawn with g6! to force a passed pawn straight to promotion.
+puz_108	1840	Endgame	Classic Pawn Breakthrough (Black)	4k2K/8/8/8/5ppp/8/5PPP/8 b - - 0 1	g4g3 f2g3 f4f3	Sacrifice the g-pawn with g6! to force a passed pawn straight to promotion.
+puz_109	1860	Mate in 2	Pawn Check Into Queen Mate	7k/5K2/6Pp/8/8/8/8/8 w - - 0 1	g6g7 h8h7 g7g8q	Advance g7+ to force Kh7, then crown a queen on g8 for checkmate!
+puz_110	1870	Mate in 2	Pawn Check Into Queen Mate (Black)	8/8/8/8/8/6pP/5k2/7K b - - 0 1	g3g2 h1h2 g2g1q	Advance g7+ to force Kh7, then crown a queen on g8 for checkmate!
+puz_111	1910	Mate in 3	Rook & Queen Corner Hunt	6k1/5p2/5K2/8/8/8/4Q3/R7 w - - 0 1	a1a8 g8h7 e2e4 h7h6 a8h8	Check with Ra8+ to force Kh7, Qe4+ forces Kh6, then Rh8# finishes!
+puz_112	1920	Mate in 3	Rook & Queen Corner Hunt (Black)	r7/4q3/8/8/8/5k2/5P2/6K1 b - - 0 1	a8a1 g1h2 e7e5 h2h3 a1h1	Check with Ra8+ to force Kh7, Qe4+ forces Kh6, then Rh8# finishes!
+puz_113	1950	Mate in 2	Queen Sacrifice Back-Rank	4r1k1/3q1p1p/5Bp1/8/8/8/4QPPP/4R1K1 w - - 0 1	e2e8 d7e8 e1e8	Eliminate the e8 defender with Qxe8+ so your rook mates!
+puz_114	1960	Mate in 2	Queen Sacrifice Back-Rank (Black)	4r1k1/4qppp/8/8/8/5bP1/3Q1P1P/4R1K1 b - - 0 1	e7e1 d2e1 e8e1	Eliminate the e8 defender with Qxe8+ so your rook mates!
+puz_115	1990	Promotion	Underpromotion Royal Fork	8/4P3/3q1k2/8/8/8/8/4K3 w - - 0 1	e7e8n	Promote to a Knight on e8 to fork Black's king on f6 and queen on d6!
+puz_116	2000	Promotion	Underpromotion Royal Fork (Black)	4k3/8/8/8/8/3Q1K2/4p3/8 b - - 0 1	e2e1n	Promote to a Knight on e8 to fork White's king on f6 and queen on d6!
+puz_117	2030	Mate in 2	Back-Rank Double Rook	4r1k1/3q1ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1	e2e8 d7e8 e1e8	Sacrifice the front rook on e8 to deflect the queen for Rxe8#!
+puz_118	2040	Mate in 2	Back-Rank Double Rook (Black)	4r1k1/4rppp/8/8/8/8/3Q1PPP/4R1K1 b - - 0 1	e7e1 d2e1 e8e1	Sacrifice the front rook on e8 to deflect the queen for Rxe8#!
+puz_119	2070	Mate in 3	Rook & Queen Diagonal Hunt	6k1/5p2/5K2/8/8/8/3Q4/1R6 w - - 0 1	b1b8 g8h7 d2d3 h7h6 b8h8	Check on b8, bring the queen to d3+ forcing Kh6, then finish with Rh8#!
+puz_120	2080	Mate in 3	Rook & Queen Diagonal Hunt (Black)	1r6/3q4/8/8/8/5k2/5P2/6K1 b - - 0 1	b8b1 g1h2 d7d6 h2h3 b1h1	Check on b8, bring the queen to d3+ forcing Kh6, then finish with Rh8#!
+puz_121	2110	Mate in 2	Deflection Queen Strike	3qr1k1/5ppp/8/8/8/8/3Q1PPP/3RR1K1 w - - 0 1	d2d8 e8d8 d1d8	Force the queen trade? No, Qxd8! Rxd8 leads straight into Rxd8#!
+puz_122	2120	Mate in 2	Deflection Queen Strike (Black)	3rr1k1/3q1ppp/8/8/8/8/5PPP/3QR1K1 b - - 0 1	d7d1 e1d1 d8d1	Force the queen trade? No, Qxd8! Rxd8 leads straight into Rxd8#!
+puz_123	2150	Mate in 3	Double-Check Royal Smother	r4rk1/pp3Npp/8/8/8/1Q6/PP4PP/R5K1 w - - 0 1	f7h6 g8h8 b3g8 f8g8 h6f7	Unleash double check Nh6+, sacrifice the queen on g8, and smother with Nf7#!
+puz_124	2160	Mate in 3	Double-Check Royal Smother (Black)	r5k1/pp4pp/1q6/8/8/8/PP3nPP/R4RK1 b - - 0 1	f2h3 g1h1 b6g1 f1g1 h3f2	Unleash double check Nh6+, sacrifice the queen on g8, and smother with Nf7#!
+puz_125	2200	Mate in 2	Queen Corner Squeeze	4r1k1/7p/5K2/8/8/8/3Q4/8 w - - 0 1	d2g5 g8h8 g5g7	Force the king to h8 with Qg5+ and finish cleanly with Qg7#!
+puz_126	2210	Mate in 2	Queen Corner Squeeze (Black)	8/3q4/8/8/8/5k2/7P/4R1K1 b - - 0 1	d7g4 g1h1 g4g2	Force the king to h8 with Qg5+ and finish cleanly with Qg7#!

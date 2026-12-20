@@ -34,6 +34,8 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     val autoQueen: Boolean = false,
     val showEvalBarInBotGames: Boolean = false,
+    val useFigurineNotation: Boolean = true,
+    val showMoveTrails: Boolean = true,
     val engineThreads: Int = defaultMobileThreads(),
     val engineHashMb: Int = 64,
     val reviewSpeed: ReviewSpeed = ReviewSpeed.FAST
@@ -49,6 +51,8 @@ class SettingsRepository(private val context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val AUTO_QUEEN = booleanPreferencesKey("auto_queen")
         val SHOW_EVAL_BAR_BOT = booleanPreferencesKey("show_eval_bar_bot")
+        val USE_FIGURINE_NOTATION = booleanPreferencesKey("use_figurine_notation")
+        val SHOW_MOVE_TRAILS = booleanPreferencesKey("show_move_trails")
         val ENGINE_THREADS = intPreferencesKey("engine_threads")
         val ENGINE_HASH_MB = intPreferencesKey("engine_hash_mb")
         val REVIEW_SPEED = stringPreferencesKey("review_speed")
@@ -65,6 +69,8 @@ class SettingsRepository(private val context: Context) {
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             autoQueen = prefs[Keys.AUTO_QUEEN] ?: false,
             showEvalBarInBotGames = prefs[Keys.SHOW_EVAL_BAR_BOT] ?: false,
+            useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
+            showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
             engineThreads = prefs[Keys.ENGINE_THREADS] ?: defaultMobileThreads(),
             engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: 64,
             reviewSpeed = prefs[Keys.REVIEW_SPEED]?.let { name ->
@@ -85,6 +91,8 @@ class SettingsRepository(private val context: Context) {
                 hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
                 autoQueen = prefs[Keys.AUTO_QUEEN] ?: false,
                 showEvalBarInBotGames = prefs[Keys.SHOW_EVAL_BAR_BOT] ?: false,
+                useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
+                showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
                 engineThreads = prefs[Keys.ENGINE_THREADS] ?: defaultMobileThreads(),
                 engineHashMb = prefs[Keys.ENGINE_HASH_MB] ?: 64,
                 reviewSpeed = prefs[Keys.REVIEW_SPEED]?.let { n ->
@@ -99,6 +107,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.HAPTICS_ENABLED] = updated.hapticsEnabled
             prefs[Keys.AUTO_QUEEN] = updated.autoQueen
             prefs[Keys.SHOW_EVAL_BAR_BOT] = updated.showEvalBarInBotGames
+            prefs[Keys.USE_FIGURINE_NOTATION] = updated.useFigurineNotation
+            prefs[Keys.SHOW_MOVE_TRAILS] = updated.showMoveTrails
             prefs[Keys.ENGINE_THREADS] = updated.engineThreads.coerceIn(1, 8)
             prefs[Keys.ENGINE_HASH_MB] = updated.engineHashMb.coerceIn(16, 256)
             prefs[Keys.REVIEW_SPEED] = updated.reviewSpeed.name

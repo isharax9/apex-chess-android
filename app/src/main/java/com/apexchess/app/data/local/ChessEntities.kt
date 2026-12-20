@@ -75,3 +75,46 @@ data class BotProgressEntity(
     val losses: Int = 0,
     val bestCrownTier: Int = 0 // 0 = none, 1 = won with coach/hints, 2 = clean win, 3 = clean win no eval bar
 )
+
+@Entity(tableName = "user_profile")
+data class UserProfileEntity(
+    @PrimaryKey val id: Int = 1,
+    val displayName: String = "Player",
+    val avatarInitials: String = "ME",
+    val joinedEpochMs: Long = System.currentTimeMillis(),
+    val rapidElo: Int = 800,
+    val blitzElo: Int = 800,
+    val bulletElo: Int = 800,
+    val puzzleElo: Int = 400,
+    val rapidGames: Int = 0,
+    val blitzGames: Int = 0,
+    val bulletGames: Int = 0,
+    val currentStreakDays: Int = 0,
+    val longestStreakDays: Int = 0,
+    val lastActivityEpochDay: Long = 0L,
+    val puzzlesSolvedCount: Int = 0,
+    val lessonsCompletedCount: Int = 0
+)
+
+@Entity(tableName = "puzzle_progress")
+data class PuzzleProgressEntity(
+    @PrimaryKey val puzzleId: String,
+    val solved: Boolean = false,
+    val attempts: Int = 0,
+    val solvedAtEpochMs: Long = 0L
+)
+
+@Entity(tableName = "lesson_progress")
+data class LessonProgressEntity(
+    @PrimaryKey val lessonId: String,
+    val completed: Boolean = false,
+    val completedSteps: Int = 0,
+    val totalSteps: Int = 0,
+    val completedAtEpochMs: Long = 0L
+)
+
+@Entity(tableName = "award_unlocks")
+data class AwardUnlockEntity(
+    @PrimaryKey val awardId: String,
+    val unlockedAtEpochMs: Long = System.currentTimeMillis()
+)

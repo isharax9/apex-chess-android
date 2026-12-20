@@ -24,6 +24,7 @@ class GameRepository(
     suspend fun saveGame(game: GameEntity): Long = gameDao.insertGame(game)
     suspend fun getGame(gameId: Long): GameEntity? = gameDao.getGameById(gameId)
     suspend fun deleteGame(gameId: Long) = gameDao.deleteGame(gameId)
+    suspend fun getPersonalMistakePlies(limit: Int = 40) = gameDao.getPersonalMistakePlies(limit)
 
     suspend fun saveReviewReport(gameId: Long, report: GameReviewReport) {
         val entities = report.plies.map { ply ->
