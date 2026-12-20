@@ -1,6 +1,5 @@
 package com.apexchess.app.ui.screens.learn
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,16 +19,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -56,15 +50,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexchess.app.core.chess.Piece
 import com.apexchess.app.core.chess.PieceColor
-import com.apexchess.app.core.engine.EngineScore
 import com.apexchess.app.domain.lessons.ChessLesson
 import com.apexchess.app.domain.lessons.LessonCatalog
 import com.apexchess.app.domain.lessons.LessonTrack
 import com.apexchess.app.ui.components.ChessPieceRenderer.drawPiece
 import com.apexchess.app.ui.components.CoachAvatarIllustration
 import com.apexchess.app.ui.components.DepthCard
-import com.apexchess.app.ui.components.EvalBarQuickGuideSheet
-import com.apexchess.app.ui.components.HorizontalEvalBar
 import com.apexchess.app.ui.components.LearnCapIllustration
 import com.apexchess.app.ui.components.LiquidGlassCtaBackdrop
 import com.apexchess.app.ui.components.LiquidGlassTopBar
@@ -82,7 +73,6 @@ fun LearnPathScreen(
     onStartLesson: (String) -> Unit
 ) {
     var selectedTrack by remember { mutableStateOf<LessonTrack?>(null) }
-    var showEvalBarGuideSheet by remember { mutableStateOf(false) }
     val lessons = remember(selectedTrack) {
         if (selectedTrack == null) LessonCatalog.allLessons
         else LessonCatalog.allLessons.filter { it.track == selectedTrack }
@@ -133,119 +123,6 @@ fun LearnPathScreen(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         )
-                    }
-                }
-            }
-
-            // Featured "How the Eval Bar Works" Card (Hands-On Lesson + Quick Visual Guide Sheet)
-            item {
-                val evalCompleted = LessonCatalog.EVAL_BAR_LESSON_ID in completedLessonIds
-                DepthCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 16.dp,
-                    accentGlow = ApexColors.SkyGreat,
-                    highlightedBorder = ApexColors.SkyGreat.copy(alpha = 0.50f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ApexColors.SkyGreat.copy(alpha = 0.20f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Equalizer, null, tint = ApexColors.SkyGreat, modifier = Modifier.size(21.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "How the Eval Bar Works",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (evalCompleted) ApexColors.EmeraldPrimary.copy(alpha = 0.22f) else ApexColors.SkyGreat.copy(alpha = 0.22f)
-                                    ) {
-                                        Text(
-                                            text = if (evalCompleted) "DONE" else "GUIDE",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (evalCompleted) ApexColors.EmeraldPrimary else ApexColors.SkyGreat,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "Learn +1.0, -3.0 & M2 in plain English—interactive practice + visual cheat sheet",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ApexColors.TextSecondary
-                                )
-                            }
-                        }
-
-                        // Live sample bar preview
-                        HorizontalEvalBar(
-                            score = EngineScore(isMate = false, value = 240),
-                            wdl = null,
-                            isWhiteToMove = true
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = ApexColors.EmeraldPrimary.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, ApexColors.EmeraldPrimary.copy(alpha = 0.55f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onStartLesson(LessonCatalog.EVAL_BAR_LESSON_ID) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, null, tint = ApexColors.EmeraldPrimary, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Hands-On Lesson", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = ApexColors.SkyGreat.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, ApexColors.SkyGreat.copy(alpha = 0.50f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showEvalBarGuideSheet = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ApexColors.SkyGreat, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Quick Guide", style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -355,13 +232,6 @@ fun LearnPathScreen(
                 }
             }
         }
-    }
-
-    if (showEvalBarGuideSheet) {
-        EvalBarQuickGuideSheet(
-            onStartInteractiveLesson = { onStartLesson(LessonCatalog.EVAL_BAR_LESSON_ID) },
-            onDismiss = { showEvalBarGuideSheet = false }
-        )
     }
 }
 

@@ -16,10 +16,9 @@ This repository (`isharax9/apex-chess-android`) is the Android application modul
   - **Backup JSON**: Exports your complete local profile, Elo ratings, daily streak, bot crowns, puzzle & lesson progress, unlocked awards, settings, and every game (with full move-by-move reviews) via Android's native file picker—zero storage permissions required.
   - **Restore JSON**: Atomically validates and restores a saved Apex Chess backup with full foreign-key remapping and corrupt-file protection.
   - **Export All Games (`.pgn`)**: Exports your full game archive as a standard multi-game `.pgn` file.
-- **Interactive Eval Bar Tutorial + Illustrated Quick Guide Sheet** in Learn:
-  - Featured **"How the Eval Bar Works"** card at the top of Learn with a live sample Eval Bar and two entry points:
-    - **Hands-On Lesson** (`lesson_00_eval_bar`): 4 interactive steps with a live animated `HorizontalEvalBar` reacting in real time as you play an opening push (`0.00 → +0.30`), win a Bishop (`+3.20`), capture a Queen (`+9.00`), and deliver forced Checkmate (`M1`).
-    - **Illustrated Quick Visual Guide Sheet** (`EvalBarQuickGuideSheet`): Plain-English 30-second cheat sheet with live visual bars for Dead Even (`0.00`), White Advantage (`+3.20`), Black Advantage (`-5.00`), Forced Mate (`M2`), and piece point values.
+- **Interactive Eval Bar Tutorial + Illustrated Quick Guide Sheet** inside Learn Lesson `0. How the Eval Bar Works`:
+  - **Hands-On Lesson** (`lesson_00_eval_bar`): 4 interactive steps with a live animated `HorizontalEvalBar` reacting in real time as you play an opening push (`0.00 → +0.30`), win a Bishop (`+3.20`), capture a Queen (`+9.00`), and deliver forced Checkmate (`M1`).
+  - **Illustrated Quick Visual Guide Sheet** (`EvalBarQuickGuideSheet`): Built directly into Lesson `0` via the header **Guide** chip and bottom **Quick Guide** button—plain-English 30-second cheat sheet with live visual bars for Dead Even (`0.00`), White Advantage (`+3.20`), Black Advantage (`-5.00`), Forced Mate (`M2`), and piece point values.
 - **Animated Multi-Bot Showcase on Home**:
   - Replaced the single last-played bot icon on Home's **Play Bots** card with `AnimatedBotsShowcaseIllustration`—a smooth 3-portrait fanned carousel cycling through illustrated bots across all 5 tiers (`"20 AI Players"`).
 - **Expanded 9-Level & Customizable Coaching Sessions** (`CoachSessionSetupSheet`):
@@ -61,9 +60,9 @@ This repository (`isharax9/apex-chess-android`) is the Android application modul
 
 ### Play Bots & 9-Level Custom Coach, Interactive Eval Bar Tutorial & Quick Visual Guide (`v1.3.0`)
 
-| 20 Lifelike Bots & 9-Level Coach | Customize Coaching Session | Learn · How the Eval Bar Works |
+| 20 Lifelike Bots & 9-Level Coach | Customize Coaching Session | Lesson 0 · How the Eval Bar Works |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/12_bots.png" width="250" alt="20 Lifelike Bots and 9-Level Coach"/> | <img src="docs/screenshots/19_coach_customizer.png" width="250" alt="Customize Coaching Session Sheet"/> | <img src="docs/screenshots/20_learn_eval_bar.png" width="250" alt="Learn Page with Eval Bar Tutorial Card"/> |
+| <img src="docs/screenshots/12_bots.png" width="250" alt="20 Lifelike Bots and 9-Level Coach"/> | <img src="docs/screenshots/19_coach_customizer.png" width="250" alt="Customize Coaching Session Sheet"/> | <img src="docs/screenshots/20_learn_eval_bar.png" width="250" alt="Lesson 0 Interactive Eval Bar Tutorial"/> |
 
 | Eval Bar Quick Visual Guide | Inbuilt Phone Voice TTS & LRA Studio | Piece Haptics Studio & Backup/Restore |
 | :---: | :---: | :---: |

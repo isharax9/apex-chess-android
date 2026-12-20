@@ -1,7 +1,9 @@
 package com.apexchess.app.ui.screens.learn
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -152,8 +154,23 @@ fun LessonPlayScreen(
                 )
             }
             if (step.evalScoreBefore != null) {
-                IconButton(onClick = { showEvalGuide = true }) {
-                    Icon(Icons.Rounded.Info, "Eval Bar Quick Guide", tint = ApexColors.SkyGreat)
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = ApexColors.SkyGreat.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, ApexColors.SkyGreat.copy(alpha = 0.50f)),
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable { showEvalGuide = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, "Quick Visual Guide", tint = ApexColors.SkyGreat, modifier = Modifier.size(15.dp))
+                        Text("Guide", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -250,15 +267,38 @@ fun LessonPlayScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!stepSolved) {
-                OutlinedButton(
-                    onClick = { showHint = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Rounded.Lightbulb, null, tint = ApexColors.GoldAccent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Show Hint Arrow")
+                if (step.evalScoreBefore != null) {
+                    OutlinedButton(
+                        onClick = { showEvalGuide = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ApexColors.SkyGreat, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Quick Guide")
+                    }
+                    OutlinedButton(
+                        onClick = { showHint = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Lightbulb, null, tint = ApexColors.GoldAccent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Hint Arrow")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { showHint = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Lightbulb, null, tint = ApexColors.GoldAccent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Show Hint Arrow")
+                    }
                 }
             } else {
                 val isLastStep = stepIndex + 1 >= lesson.steps.size
