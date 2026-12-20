@@ -3,6 +3,7 @@ package com.apexchess.app
 import android.app.Application
 import com.apexchess.app.core.chess.OpeningBook
 import com.apexchess.app.core.engine.StockfishService
+import com.apexchess.app.data.BackupManager
 import com.apexchess.app.data.GameRepository
 import com.apexchess.app.data.ProgressionRepository
 import com.apexchess.app.data.local.ChessDatabase
@@ -51,6 +52,8 @@ class ApexChessApplication : Application() {
         private set
     lateinit var coachVoiceSpeaker: CoachVoiceSpeaker
         private set
+    lateinit var backupManager: BackupManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -69,6 +72,7 @@ class ApexChessApplication : Application() {
         reviewPipeline = GameReviewPipeline(stockfishService, openingBook, coachEngine)
         soundPlayer = SoundEffectsPlayer(this)
         coachVoiceSpeaker = CoachVoiceSpeaker(this)
+        backupManager = BackupManager(database, settingsRepository)
 
         // Ensure default local profile exists & warm up Stockfish NNUE extraction in background
         appScope.launch {

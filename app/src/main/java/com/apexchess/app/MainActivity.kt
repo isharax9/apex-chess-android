@@ -35,6 +35,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.data.BackupManager
 import com.apexchess.app.data.local.UserProfileEntity
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.data.preferences.ProfilePhotoManager
@@ -42,6 +43,7 @@ import com.apexchess.app.domain.bots.BotCatalog
 import com.apexchess.app.domain.lessons.LessonCatalog
 import com.apexchess.app.domain.progression.RatingCategory
 import com.apexchess.app.domain.puzzles.ChessPuzzle
+import com.apexchess.app.ui.components.CoachSessionSetupSheet
 import com.apexchess.app.ui.components.LiquidGlassBottomNavBar
 import com.apexchess.app.ui.components.LiquidNavTab
 import com.apexchess.app.ui.screens.analysis.AnalysisScreen
@@ -109,6 +111,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
 
     val dailyPuzzle = remember { app.puzzleEngine.dailyPuzzle() }
     var personalPuzzles by remember { mutableStateOf<List<ChessPuzzle>>(emptyList()) }
+    var showHomeCoachSetupSheet by remember { mutableStateOf(false) }
 
     // Backfill ratings from existing game history + refresh personal mistake puzzles
     LaunchedEffect(allGames.size) {
@@ -265,9 +268,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     },
                     onOpenPuzzles = { navigateTopLevel(LiquidNavTab.PUZZLES.route) },
                     onOpenBots = { navController.navigate("bots") },
-                    onStartQuickCoach = {
-                        launchMatch(PlayMode.COACH, "bot_nadia", PieceColor.WHITE, TimeControl.UNLIMITED)
-                    },
+                    onStartQuickCoach = { showHomeCoachSetupSheet = true },
                     onStartQuickRematch = { botId ->
                         launchMatch(PlayMode.BOT, botId, PieceColor.WHITE, TimeControl.RAPID_10_0)
                     },
@@ -330,9 +331,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     unlockedAwardsCount = unlockedAwardIds.size,
                     onOpenProfile = { navController.navigate("profile") },
                     onOpenBots = { navController.navigate("bots") },
-                    onStartCoach = {
-                        launchMatch(PlayMode.COACH, "bot_nadia", PieceColor.WHITE, TimeControl.UNLIMITED)
-                    },
+                    onStartCoach = { showHomeCoachSetupSheet = true },
                     onOpenAnalysis = { navController.navigate("analysis") },
                     onStartPassAndPlay = {
                         launchMatch(PlayMode.OTB, "bot_nadia", PieceColor.WHITE, TimeControl.RAPID_10_0)
@@ -348,6 +347,9 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     botProgressMap = botProgressMap,
                     onStartMatch = { botId, mode, color, tc ->
                         launchMatch(mode, botId, color, tc)
+                    },
+                    onApplyCoachGuidance = { style ->
+                        updateAppSettings { style.applyTo(it) }
                     },
                     onBack = { navController.popBackStack() }
                 )
@@ -489,6 +491,50 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                             hapticsEnabled = settings.hapticsEnabled,
                             hapticIntensity = settings.hapticIntensity
                         )
+                    },
+                    onBackupJsonToUri = { uri, onStatus ->
+                        scope.launch {
+                            val json = runCatching { app.backupManager.exportFullBackupJson() }
+                                .getOrElse { err ->
+                                    onStatus("Backup failed: ${err.message ?: "unknown error"}")
+                                    return@launch
+                                }
+                            BackupManager.writeTextToUri(app, uri, json)
+                                .onSuccess { onStatus("Full backup saved (${allGames.size} games, ratings & settings).") }
+                                .onFailure { err -> onStatus("Backup failed: ${err.message ?: "could not write file"}") }
+                        }
+                    },
+                    onRestoreJsonFromUri = { uri, onStatus ->
+                        scope.launch {
+                            val raw = BackupManager.readTextFromUri(app, uri)
+                                .getOrElse { err ->
+                                    onStatus("Restore failed: ${err.message ?: "could not read file"}")
+                                    return@launch
+                                }
+                            app.backupManager.restoreFullBackupJson(raw)
+                                .onSuccess { sum ->
+                                    onStatus(
+                                        "Restored ${sum.displayName}: ${sum.gamesRestored} games, " +
+                                            "${sum.botRecordsRestored} bots, ${sum.awardsRestored} awards!"
+                                    )
+                                }
+                                .onFailure { err ->
+                                    onStatus("Restore failed: ${err.message ?: "invalid backup file"}")
+                                }
+                        }
+                    },
+                    onExportPgnToUri = { uri, onStatus ->
+                        scope.launch {
+                            app.backupManager.exportAllGamesPgn()
+                                .onSuccess { (pgn, count) ->
+                                    BackupManager.writeTextToUri(app, uri, pgn)
+                                        .onSuccess { onStatus("Exported $count game${if (count == 1) "" else "s"} as PGN!") }
+                                        .onFailure { err -> onStatus("PGN export failed: ${err.message ?: "write error"}") }
+                                }
+                                .onFailure { err ->
+                                    onStatus(err.message ?: "No saved games to export yet.")
+                                }
+                        }
                     },
                     onOpenBoardAppearance = { navController.navigate("board_appearance") },
                     onUpdateSettings = ::updateAppSettings,
@@ -686,6 +732,17 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 currentRoute = currentRoute,
                 onSelectTab = { tab -> navigateTopLevel(tab.route) },
                 modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        if (showHomeCoachSetupSheet) {
+            CoachSessionSetupSheet(
+                initialBotId = "bot_nadia",
+                onDismiss = { showHomeCoachSetupSheet = false },
+                onStartCoachSession = { botId, color, tc, guidanceStyle ->
+                    updateAppSettings { guidanceStyle.applyTo(it) }
+                    launchMatch(PlayMode.COACH, botId, color, tc)
+                }
             )
         }
     }

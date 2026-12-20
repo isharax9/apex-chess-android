@@ -1,22 +1,35 @@
 package com.apexchess.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -602,4 +615,106 @@ private fun DrawScope.drawCyberTitan(d: CharacterDesign, pulse: Float) {
         close()
     }
     drawPath(core, d.accentColor.copy(alpha = pulse))
+}
+
+/**
+ * Animated multi-bot portrait fan for the Home "Play Bots" card.
+ * Smoothly cycles through illustrated bots across all 5 tiers so players immediately see
+ * the full 20-player roster rather than just the single previously played bot.
+ */
+@Composable
+fun AnimatedBotsShowcaseIllustration(
+    size: Dp = 68.dp,
+    modifier: Modifier = Modifier
+) {
+    val showcaseRoster = remember {
+        listOf(
+            "bot_pip", "bot_nadia", "bot_sf_max",
+            "bot_sora", "bot_cleo", "bot_elena",
+            "bot_milo", "bot_hana", "bot_priya",
+            "bot_toby", "bot_amina", "bot_aurelius"
+        )
+    }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2300L)
+            tick = (tick + 1) % showcaseRoster.size
+        }
+    }
+
+    val infinite = rememberInfiniteTransition(label = "botsShowcaseFloat")
+    val floatY by infinite.animateFloat(
+        initialValue = -1.8f,
+        targetValue = 1.8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "centerFloat"
+    )
+
+    val leftBotId = showcaseRoster[(tick + showcaseRoster.size - 1) % showcaseRoster.size]
+    val centerBotId = showcaseRoster[tick]
+    val rightBotId = showcaseRoster[(tick + 1) % showcaseRoster.size]
+
+    val sideSize = size * 0.56f
+    val centerSize = size * 0.72f
+
+    Box(
+        modifier = modifier.size(width = size * 1.48f, height = size),
+        contentAlignment = Alignment.Center
+    ) {
+        // Left fanned bot portrait
+        AnimatedContent(
+            targetState = leftBotId,
+            transitionSpec = { fadeIn(tween(420)).togetherWith(fadeOut(tween(320))) },
+            modifier = Modifier
+                .offset(x = -(size * 0.34f), y = size * 0.06f)
+                .rotate(-12f),
+            label = "leftBot"
+        ) { id ->
+            BotPortraitAvatar(
+                botId = id,
+                size = sideSize,
+                cornerRadius = 11.dp,
+                borderColor = Color.White.copy(alpha = 0.28f)
+            )
+        }
+
+        // Right fanned bot portrait
+        AnimatedContent(
+            targetState = rightBotId,
+            transitionSpec = { fadeIn(tween(420)).togetherWith(fadeOut(tween(320))) },
+            modifier = Modifier
+                .offset(x = size * 0.34f, y = size * 0.06f)
+                .rotate(12f),
+            label = "rightBot"
+        ) { id ->
+            BotPortraitAvatar(
+                botId = id,
+                size = sideSize,
+                cornerRadius = 11.dp,
+                borderColor = Color.White.copy(alpha = 0.28f)
+            )
+        }
+
+        // Center elevated hero bot portrait
+        AnimatedContent(
+            targetState = centerBotId,
+            transitionSpec = {
+                (fadeIn(tween(420)) + scaleIn(initialScale = 0.90f, animationSpec = tween(420)))
+                    .togetherWith(fadeOut(tween(300)))
+            },
+            modifier = Modifier.offset(y = floatY.dp),
+            label = "centerBot"
+        ) { id ->
+            BotPortraitAvatar(
+                botId = id,
+                size = centerSize,
+                cornerRadius = 14.dp,
+                borderColor = Color(0xFF93C5FD).copy(alpha = 0.85f)
+            )
+        }
+    }
 }

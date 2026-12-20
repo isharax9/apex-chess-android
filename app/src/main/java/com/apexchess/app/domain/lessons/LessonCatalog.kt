@@ -1,9 +1,10 @@
 package com.apexchess.app.domain.lessons
 
 import com.apexchess.app.core.chess.PieceType
+import com.apexchess.app.core.chess.Squares
+import com.apexchess.app.core.engine.EngineScore
 import com.apexchess.app.domain.coach.ArrowStyle
 import com.apexchess.app.domain.coach.BoardArrow
-import com.apexchess.app.core.chess.Squares
 
 enum class LessonTrack(val title: String, val subtitle: String) {
     FUNDAMENTALS("Playing The Game", "Essential rules, piece values & checkmates"),
@@ -18,7 +19,9 @@ data class LessonStep(
     val acceptedMovesUci: List<String>,
     val hintArrowFrom: String? = null,
     val hintArrowTo: String? = null,
-    val successMessage: String
+    val successMessage: String,
+    val evalScoreBefore: EngineScore? = null,
+    val evalScoreAfter: EngineScore? = null
 ) {
     val hintArrow: BoardArrow?
         get() = if (hintArrowFrom != null && hintArrowTo != null) {
@@ -37,11 +40,70 @@ data class ChessLesson(
 )
 
 /**
- * 12 interactive offline guided chess lessons across 3 structured learning tracks.
+ * 13 interactive offline guided chess lessons across 3 structured learning tracks,
+ * starting with the hands-on "How the Eval Bar Works" tutorial.
  */
 object LessonCatalog {
 
+    const val EVAL_BAR_LESSON_ID = "lesson_00_eval_bar"
+
     val allLessons: List<ChessLesson> = listOf(
+        // --- FEATURED HANDS-ON EVAL BAR TUTORIAL ---
+        ChessLesson(
+            id = EVAL_BAR_LESSON_ID,
+            number = 0,
+            track = LessonTrack.FUNDAMENTALS,
+            title = "How the Eval Bar Works",
+            subtitle = "Watch +1.0, -3.0 & M1 move live as you play",
+            iconPiece = PieceType.QUEEN,
+            steps = listOf(
+                LessonStep(
+                    title = "0.00 Means Dead Even",
+                    coachMessage = "The bar starts 50/50 at 0.00—White fill favors White, dark fill favors Black. Push your e2 pawn to e4 to claim the center!",
+                    fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                    acceptedMovesUci = listOf("e2e4", "d2d4"),
+                    hintArrowFrom = "e2",
+                    hintArrowTo = "e4",
+                    successMessage = "Nice! The bar nudged to +0.30—a tiny edge for White because you grabbed center space.",
+                    evalScoreBefore = EngineScore(isMate = false, value = 0),
+                    evalScoreAfter = EngineScore(isMate = false, value = 30)
+                ),
+                LessonStep(
+                    title = "Every +1.0 Equals One Pawn",
+                    coachMessage = "A Bishop is worth 3 Pawns (+3.0). Capture Black's undefended Bishop on e5 with your Knight and watch White's bar surge!",
+                    fen = "6k1/5ppp/8/4b3/8/5N2/5PPP/6K1 w - - 0 1",
+                    acceptedMovesUci = listOf("f3e5"),
+                    hintArrowFrom = "f3",
+                    hintArrowTo = "e5",
+                    successMessage = "Boom! The bar jumped to +3.20—roughly 3 pawns (a full Bishop) ahead for White!",
+                    evalScoreBefore = EngineScore(isMate = false, value = 10),
+                    evalScoreAfter = EngineScore(isMate = false, value = 320)
+                ),
+                LessonStep(
+                    title = "Big Material Swings (+9.0)",
+                    coachMessage = "A Queen is worth 9 points! Capture Black's undefended Queen on d4 with your Rook to see a decisive bar swing.",
+                    fen = "6k1/5ppp/8/8/3q4/8/5PPP/3R2K1 w - - 0 1",
+                    acceptedMovesUci = listOf("d1d4"),
+                    hintArrowFrom = "d1",
+                    hintArrowTo = "d4",
+                    successMessage = "Huge swing! +9.00 means White is overwhelmingly winning—if Black won your Queen instead, it would show -9.00 in dark fill.",
+                    evalScoreBefore = EngineScore(isMate = false, value = 20),
+                    evalScoreAfter = EngineScore(isMate = false, value = 900)
+                ),
+                LessonStep(
+                    title = "What M1 / M2 Means (Forced Mate!)",
+                    coachMessage = "When the bar says M1 or M2, it fills 100%—meaning forced Checkmate! Slide your Queen to g7 to lock the bar at Checkmate.",
+                    fen = "6k1/8/6K1/8/8/8/1Q6/8 w - - 0 1",
+                    acceptedMovesUci = listOf("b2g7", "b2b8"),
+                    hintArrowFrom = "b2",
+                    hintArrowTo = "g7",
+                    successMessage = "Checkmate! Now you can read the Eval Bar like a pro during games and reviews.",
+                    evalScoreBefore = EngineScore(isMate = true, value = 1),
+                    evalScoreAfter = EngineScore(isMate = true, value = 1)
+                )
+            )
+        ),
+
         // --- TRACK 1: PLAYING THE GAME (FUNDAMENTALS) ---
         ChessLesson(
             id = "lesson_01_piece_values",

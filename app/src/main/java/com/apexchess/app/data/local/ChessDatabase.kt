@@ -18,6 +18,15 @@ interface GameDao {
     @Query("SELECT * FROM games ORDER BY createdAtEpochMs DESC")
     fun observeAllGames(): Flow<List<GameEntity>>
 
+    @Query("SELECT * FROM games ORDER BY createdAtEpochMs ASC")
+    suspend fun getAllGamesOnce(): List<GameEntity>
+
+    @Query("SELECT * FROM ply_analyses ORDER BY gameId ASC, plyIndex ASC")
+    suspend fun getAllPlyAnalysesOnce(): List<PlyAnalysisEntity>
+
+    @Query("DELETE FROM games")
+    suspend fun deleteAllGames()
+
     @Query("SELECT * FROM games ORDER BY createdAtEpochMs DESC LIMIT :limit")
     fun observeRecentGames(limit: Int = 5): Flow<List<GameEntity>>
 
@@ -108,6 +117,12 @@ interface BotProgressDao {
     @Query("SELECT * FROM bot_progress")
     fun observeAllProgress(): Flow<List<BotProgressEntity>>
 
+    @Query("SELECT * FROM bot_progress")
+    suspend fun getAllProgressOnce(): List<BotProgressEntity>
+
+    @Query("DELETE FROM bot_progress")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM bot_progress WHERE botId = :botId")
     suspend fun getProgress(botId: String): BotProgressEntity?
 
@@ -129,6 +144,12 @@ interface ProgressionDao {
     @Query("SELECT * FROM puzzle_progress")
     fun observePuzzleProgress(): Flow<List<PuzzleProgressEntity>>
 
+    @Query("SELECT * FROM puzzle_progress")
+    suspend fun getAllPuzzleProgressOnce(): List<PuzzleProgressEntity>
+
+    @Query("DELETE FROM puzzle_progress")
+    suspend fun deleteAllPuzzles()
+
     @Query("SELECT * FROM puzzle_progress WHERE puzzleId = :puzzleId")
     suspend fun getPuzzleProgress(puzzleId: String): PuzzleProgressEntity?
 
@@ -141,6 +162,12 @@ interface ProgressionDao {
     @Query("SELECT * FROM lesson_progress")
     fun observeLessonProgress(): Flow<List<LessonProgressEntity>>
 
+    @Query("SELECT * FROM lesson_progress")
+    suspend fun getAllLessonProgressOnce(): List<LessonProgressEntity>
+
+    @Query("DELETE FROM lesson_progress")
+    suspend fun deleteAllLessons()
+
     @Query("SELECT COUNT(*) FROM lesson_progress WHERE completed = 1")
     suspend fun countCompletedLessons(): Int
 
@@ -149,6 +176,12 @@ interface ProgressionDao {
 
     @Query("SELECT * FROM award_unlocks ORDER BY unlockedAtEpochMs DESC")
     fun observeAwards(): Flow<List<AwardUnlockEntity>>
+
+    @Query("SELECT * FROM award_unlocks")
+    suspend fun getAllAwardsOnce(): List<AwardUnlockEntity>
+
+    @Query("DELETE FROM award_unlocks")
+    suspend fun deleteAllAwards()
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun unlockAward(award: AwardUnlockEntity)

@@ -89,8 +89,9 @@ class ProgressionAndContentTest {
     }
 
     @Test
-    fun lessonCatalog_all12LessonsAndAcceptedMovesAreStrictlyLegal() {
-        assertEquals(12, LessonCatalog.allLessons.size)
+    fun lessonCatalog_all13LessonsAndAcceptedMovesAreStrictlyLegal() {
+        assertEquals(13, LessonCatalog.allLessons.size)
+        assertTrue(LessonCatalog.allLessons.any { it.id == LessonCatalog.EVAL_BAR_LESSON_ID })
         for (lesson in LessonCatalog.allLessons) {
             assertTrue("Lesson ${lesson.id} must have >= 1 step", lesson.steps.isNotEmpty())
             for ((idx, step) in lesson.steps.withIndex()) {

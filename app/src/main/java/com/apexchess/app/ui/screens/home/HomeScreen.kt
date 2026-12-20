@@ -64,6 +64,7 @@ import com.apexchess.app.domain.bots.BotCatalog
 import com.apexchess.app.domain.progression.ProgressionEngine
 import com.apexchess.app.domain.progression.RatingCategory
 import com.apexchess.app.domain.puzzles.ChessPuzzle
+import com.apexchess.app.ui.components.AnimatedBotsShowcaseIllustration
 import com.apexchess.app.ui.components.ApexBrandMark
 import com.apexchess.app.ui.components.BlitzLightningIllustration
 import com.apexchess.app.ui.components.BotPortraitAvatar
@@ -184,16 +185,11 @@ fun HomeScreen(
                     }
                     HeroFeatureCard(
                         title = "Play Bots",
-                        subtitle = recommendedBot.name,
-                        accentGlow = Color(recommendedBot.accentHex),
+                        subtitle = "20 AI Players",
+                        accentGlow = ApexColors.SkyGreat,
                         onClick = onOpenBots
                     ) {
-                        BotPortraitAvatar(
-                            botId = recommendedBot.id,
-                            size = 62.dp,
-                            cornerRadius = 15.dp,
-                            borderColor = Color(recommendedBot.accentHex).copy(alpha = 0.75f)
-                        )
+                        AnimatedBotsShowcaseIllustration(size = 64.dp)
                     }
                     HeroFeatureCard(
                         title = "Puzzles",
@@ -205,7 +201,7 @@ fun HomeScreen(
                     }
                     HeroFeatureCard(
                         title = "Play Coach",
-                        subtitle = "Apex AI Hints",
+                        subtitle = "9 Levels · Custom",
                         accentGlow = ApexColors.SkyGreat,
                         onClick = onStartQuickCoach
                     ) {

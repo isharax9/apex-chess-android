@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -66,6 +67,9 @@ import com.apexchess.app.domain.bots.BotTier
 import com.apexchess.app.ui.components.BotPortraitAvatar
 import com.apexchess.app.ui.components.ChessPieceRenderer.drawPiece
 import com.apexchess.app.ui.components.CoachAvatarIllustration
+import com.apexchess.app.ui.components.CoachGuidanceStyle
+import com.apexchess.app.ui.components.CoachLevelPreset
+import com.apexchess.app.ui.components.CoachSessionSetupSheet
 import com.apexchess.app.ui.components.DepthCard
 import com.apexchess.app.ui.components.LiquidGlassTopBar
 import com.apexchess.app.ui.components.Tactile3DButton
@@ -80,11 +84,13 @@ import kotlin.random.Random
 fun BotSelectionScreen(
     botProgressMap: Map<String, BotProgressEntity>,
     onStartMatch: (botId: String, mode: PlayMode, color: PieceColor, timeControl: TimeControl) -> Unit,
+    onApplyCoachGuidance: (CoachGuidanceStyle) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     var selectedTier by remember { mutableStateOf<BotTier?>(null) }
     var configuringBot by remember { mutableStateOf<BotProfile?>(null) }
     var selectedCoachTierBotId by remember { mutableStateOf("bot_nadia") }
+    var showCoachSetupSheet by remember { mutableStateOf(false) }
 
     val defeatedCount = remember(botProgressMap) {
         botProgressMap.values.count { it.bestCrownTier > 0 }
@@ -115,14 +121,9 @@ fun BotSelectionScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Featured Interactive "Play with Coach" Hero Card
+            // 1. Featured Interactive "Play with Coach" Hero Card (9 Levels + Full Session Customizer)
             item {
-                val coachPresets = listOf(
-                    "bot_sora" to "Novice (550)",
-                    "bot_nadia" to "Casual (850)",
-                    "bot_hana" to "Club (1400)",
-                    "bot_elena" to "Master (2050)"
-                )
+                val coachPresets = CoachLevelPreset.ALL
                 DepthCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 18.dp,
@@ -178,11 +179,11 @@ fun BotSelectionScreen(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            for ((botId, label) in coachPresets) {
+                            for (preset in coachPresets) {
                                 FilterChip(
-                                    selected = selectedCoachTierBotId == botId,
-                                    onClick = { selectedCoachTierBotId = botId },
-                                    label = { Text(label) },
+                                    selected = selectedCoachTierBotId == preset.botId,
+                                    onClick = { selectedCoachTierBotId = preset.botId },
+                                    label = { Text("${preset.title} (${preset.eloLabel})") },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ApexColors.SkyGreat.copy(alpha = 0.28f),
                                         selectedLabelColor = Color.White
@@ -191,16 +192,40 @@ fun BotSelectionScreen(
                             }
                         }
 
-                        Tactile3DButton(
-                            onClick = {
-                                onStartMatch(selectedCoachTierBotId, PlayMode.COACH, PieceColor.WHITE, TimeControl.UNLIMITED)
-                            },
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            height = 48.dp
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.School, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Start Coaching Session", fontSize = 16.sp, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                            Tactile3DButton(
+                                onClick = {
+                                    onStartMatch(selectedCoachTierBotId, PlayMode.COACH, PieceColor.WHITE, TimeControl.UNLIMITED)
+                                },
+                                modifier = Modifier.weight(1f),
+                                height = 48.dp
+                            ) {
+                                Icon(Icons.Rounded.School, null, tint = Color.White, modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text("Start Coaching", fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ApexColors.SkyGreat.copy(alpha = 0.18f),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, ApexColors.SkyGreat.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showCoachSetupSheet = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Tune, "Customize Coach", tint = ApexColors.SkyGreat, modifier = Modifier.size(18.dp))
+                                    Text("Customize", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -303,6 +328,18 @@ fun BotSelectionScreen(
             onLaunch = { mode, color, tc ->
                 configuringBot = null
                 onStartMatch(targetBot.id, mode, color, tc)
+            }
+        )
+    }
+
+    if (showCoachSetupSheet) {
+        CoachSessionSetupSheet(
+            initialBotId = selectedCoachTierBotId,
+            onDismiss = { showCoachSetupSheet = false },
+            onStartCoachSession = { botId, color, tc, guidanceStyle ->
+                selectedCoachTierBotId = botId
+                onApplyCoachGuidance(guidanceStyle)
+                onStartMatch(botId, PlayMode.COACH, color, tc)
             }
         )
     }

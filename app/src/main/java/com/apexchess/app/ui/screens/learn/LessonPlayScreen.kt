@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +55,8 @@ import com.apexchess.app.domain.lessons.ChessLesson
 import com.apexchess.app.domain.lessons.LessonCatalog
 import com.apexchess.app.ui.audio.ChessSound
 import com.apexchess.app.ui.components.ChessBoardCanvas
+import com.apexchess.app.ui.components.EvalBarQuickGuideSheet
+import com.apexchess.app.ui.components.HorizontalEvalBar
 import com.apexchess.app.ui.theme.ApexColors
 import kotlinx.coroutines.launch
 
@@ -78,6 +81,7 @@ fun LessonPlayScreen(
     var stepSolved by remember(lesson.id, stepIndex) { mutableStateOf(false) }
     var showHint by remember(lesson.id, stepIndex) { mutableStateOf(false) }
     var statusMessage by remember(lesson.id, stepIndex) { mutableStateOf(step.coachMessage) }
+    var showEvalGuide by remember { mutableStateOf(false) }
 
     LaunchedEffect(lesson.id, stepIndex, settings.coachVoiceEnabled) {
         if (settings.coachVoiceEnabled) {
@@ -147,6 +151,11 @@ fun LessonPlayScreen(
                     color = ApexColors.TextSecondary
                 )
             }
+            if (step.evalScoreBefore != null) {
+                IconButton(onClick = { showEvalGuide = true }) {
+                    Icon(Icons.Rounded.Info, "Eval Bar Quick Guide", tint = ApexColors.SkyGreat)
+                }
+            }
         }
 
         LinearProgressIndicator(
@@ -161,6 +170,18 @@ fun LessonPlayScreen(
         )
 
         Spacer(Modifier.height(8.dp))
+
+        // Live animated Eval Bar for Eval Bar tutorial steps (fixed height = 0px board shift)
+        val liveEvalScore = if (stepSolved) (step.evalScoreAfter ?: step.evalScoreBefore) else step.evalScoreBefore
+        if (liveEvalScore != null) {
+            HorizontalEvalBar(
+                score = liveEvalScore,
+                wdl = null,
+                isWhiteToMove = true,
+                resultOverride = if (stepSolved && liveEvalScore.isMate) "1-0" else null,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
 
         // Fixed-height Coach Explanation Card (prevents board shift across lesson steps)
         Surface(
@@ -271,5 +292,12 @@ fun LessonPlayScreen(
                 }
             }
         }
+    }
+
+    if (showEvalGuide) {
+        EvalBarQuickGuideSheet(
+            onStartInteractiveLesson = null,
+            onDismiss = { showEvalGuide = false }
+        )
     }
 }
