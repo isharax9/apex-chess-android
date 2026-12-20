@@ -5,7 +5,7 @@ enum class BotTier(val displayName: String, val subtitle: String) {
     CASUAL("Casual", "850 – 1280 Elo · Everyday friendly games"),
     CLUB("Club", "1400 – 1850 Elo · Solid tactics & openings"),
     MASTER("Master", "2050 – 2600 Elo · Tournament strength"),
-    ENGINE_MAX("Grandmaster & Engine", "2750 – 3400+ Elo · Full Stockfish NNUE")
+    ENGINE_MAX("Grandmaster & Apex AI", "2750 – 3400+ Elo · Full Apex AI Strength")
 }
 
 enum class BotStyle(val label: String) {
@@ -200,7 +200,7 @@ object BotCatalog {
             elo = 1400,
             tier = BotTier.CLUB,
             style = BotStyle.BALANCED,
-            tagline = "Strong club competitor powered by Stockfish Elo limiting.",
+            tagline = "Strong club competitor powered by adaptive Apex AI play.",
             avatarInitials = "HA",
             accentHex = 0xFFF59E0B,
             openingRepertoire = listOf(
@@ -381,7 +381,7 @@ object BotCatalog {
             elo = 2950,
             tier = BotTier.ENGINE_MAX,
             style = BotStyle.AGGRESSIVE,
-            tagline = "Hyper-tactical Stockfish persona built for fearless sacrifices.",
+            tagline = "Hyper-tactical Apex AI persona built for fearless sacrifices.",
             avatarInitials = "NV",
             accentHex = 0xFFE11D48,
             openingRepertoire = listOf(listOf("e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4")),
@@ -394,15 +394,15 @@ object BotCatalog {
         ),
         BotProfile(
             id = "bot_sf_3150",
-            name = "Stockfish Core",
+            name = "Apex Core",
             elo = 3150,
             tier = BotTier.ENGINE_MAX,
             style = BotStyle.BALANCED,
-            tagline = "Official Stockfish at near-maximum UCI Elo ceiling.",
+            tagline = "Apex AI calibrated at near-maximum grandmaster strength.",
             avatarInitials = "SF",
             accentHex = 0xFFDC2626,
             openingRepertoire = emptyList(),
-            greeting = "Official Stockfish NNUE initialized at 3150 Elo.",
+            greeting = "Apex AI Core initialized at 3150 Elo.",
             captureQuips = listOf("Exchange evaluated optimal.", "Material balance updated."),
             checkQuips = listOf("Check.", "Forcing line."),
             blunderReactionQuips = listOf("Advantage confirmed.", "Evaluating forced path."),
@@ -411,20 +411,20 @@ object BotCatalog {
         ),
         BotProfile(
             id = "bot_sf_max",
-            name = "Apex Stockfish Max",
+            name = "Apex AI Max",
             elo = 3400,
             tier = BotTier.ENGINE_MAX,
             style = BotStyle.UNRESTRICTED,
-            tagline = "Unrestricted Official Stockfish NNUE running full local strength.",
+            tagline = "Unrestricted Apex AI neural engine running at full local power.",
             avatarInitials = "MAX",
             accentHex = 0xFFEF4444,
             openingRepertoire = emptyList(),
-            greeting = "Full-strength Official Stockfish NNUE. No limits. Good luck!",
+            greeting = "Full-strength Apex AI. No limits. Good luck!",
             captureQuips = listOf("Optimal capture.", "NNUE eval climbing."),
             checkQuips = listOf("Check.", "Mate net forming."),
             blunderReactionQuips = listOf("Refutation locked in.", "Decisive advantage."),
             victoryQuip = "GG. Review the game to learn from the engine lines!",
-            defeatQuip = "You defeated full-strength Stockfish!"
+            defeatQuip = "You defeated full-strength Apex AI!"
         )
     )
 

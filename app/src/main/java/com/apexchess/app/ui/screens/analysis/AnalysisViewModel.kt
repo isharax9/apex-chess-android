@@ -220,7 +220,7 @@ class AnalysisViewModel(
             moves = s.moves,
             startFen = s.startFen,
             whiteName = "Analysis",
-            blackName = "Stockfish",
+            blackName = "Apex AI",
             eco = s.opening?.eco,
             opening = s.opening?.name
         )

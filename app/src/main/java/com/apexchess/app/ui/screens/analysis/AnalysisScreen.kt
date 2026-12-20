@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -91,6 +93,8 @@ fun AnalysisScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ApexColors.Background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -102,7 +106,7 @@ fun AnalysisScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Stockfish Analysis Lab", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
+                Text("Apex AI Analysis Lab", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
                 val top = uiState.lines.firstOrNull()
                 val telemetry = if (uiState.engineEnabled && top != null) {
                     val npsK = top.nps / 1000L

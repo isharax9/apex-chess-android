@@ -620,8 +620,14 @@ class PlayViewModel(
                 state.playerColor == PieceColor.BLACK -> "You"
                 else -> state.bot.name
             }
-            val whiteElo = if (state.mode != PlayMode.OTB && state.playerColor == PieceColor.BLACK) state.bot.elo else 1200
-            val blackElo = if (state.mode != PlayMode.OTB && state.playerColor == PieceColor.WHITE) state.bot.elo else 1200
+            val currentProfile = app.progressionRepository.getOrCreateProfile()
+            val playerCurrentRating = when (state.timeControl.ratingCategory) {
+                RatingCategory.BULLET -> currentProfile.bulletElo
+                RatingCategory.BLITZ -> currentProfile.blitzElo
+                else -> currentProfile.rapidElo
+            }
+            val whiteElo = if (state.mode != PlayMode.OTB && state.playerColor == PieceColor.BLACK) state.bot.elo else playerCurrentRating
+            val blackElo = if (state.mode != PlayMode.OTB && state.playerColor == PieceColor.WHITE) state.bot.elo else playerCurrentRating
 
             val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date())
             val pgn = PgnCodec.export(
@@ -659,7 +665,7 @@ class PlayViewModel(
 
             // Update bot crowns + local Rapid/Blitz/Bullet Elo, Daily Streak & Awards
             var eloDeltaText: String? = null
-            if (state.mode != PlayMode.OTB) {
+            if (state.mode != PlayMode.OTB && state.moves.isNotEmpty()) {
                 val playerWon = outcome.winner == state.playerColor
                 val isDraw = outcome.winner == null
                 val crownTier = when {
@@ -772,7 +778,7 @@ class PlayViewModel(
                     it.copy(
                         quickReview = QuickReviewPreview(
                             isLoading = false,
-                            coachTakeaway = "Tap Game Review below for full move-by-move Stockfish analysis!"
+                            coachTakeaway = "Tap Game Review below for full move-by-move Apex AI analysis!"
                         )
                     )
                 }

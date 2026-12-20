@@ -1,17 +1,21 @@
 package com.apexchess.app.ui.screens.review
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,10 +25,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,11 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.apexchess.app.data.local.GameEntity
+import com.apexchess.app.ui.components.DepthCard
+import com.apexchess.app.ui.components.LiquidGlassTopBar
+import com.apexchess.app.ui.components.ReviewStarIllustration
+import com.apexchess.app.ui.components.Tactile3DButton
 import com.apexchess.app.ui.screens.home.GameHistoryRow
 import com.apexchess.app.ui.theme.ApexColors
 
@@ -80,89 +85,74 @@ fun ReviewHubScreen(
         }
     }
 
-    Column(
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ApexColors.Background)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Game History & Review", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
-                Text(
-                    text = "Unlimited local Stockfish WDL reviews & mistake drills",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ApexColors.TextSecondary
-                )
-            }
-            Button(
-                onClick = { showImportDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Icon(Icons.Rounded.UploadFile, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Import", color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        if (games.isNotEmpty()) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search opponent or opening...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = ApexColors.TextMuted) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF282623), Color(0xFF201E1C)))
             )
-        }
-
-        if (games.isEmpty()) {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .border(1.dp, ApexColors.Border, RoundedCornerShape(16.dp))
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Review Any Game Offline", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
-                    Text(
-                        text = "Finished matches appear here automatically. You can also import any PGN or test right away with Paul Morphy's Opera Game.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ApexColors.TextSecondary
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = statusBarTop + 74.dp,
+                bottom = navBarBottom + 90.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (games.isNotEmpty()) {
+                item {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search opponent or opening...") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = ApexColors.TextMuted) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Button(
-                        onClick = { onImportPgn(SAMPLE_OPERA_GAME_PGN) {} },
-                        colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Load & Review Sample Opera Game", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
                 }
             }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
+
+            if (games.isEmpty()) {
+                item {
+                    DepthCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        cornerRadius = 18.dp,
+                        accentGlow = ApexColors.EmeraldPrimary
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ReviewStarIllustration(size = 56.dp)
+                            Text("Review Any Game Offline", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                text = "Finished matches appear here automatically. You can also import any PGN or explore Paul Morphy's classic Opera Game with Apex AI.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ApexColors.TextSecondary
+                            )
+                            Tactile3DButton(
+                                onClick = { onImportPgn(SAMPLE_OPERA_GAME_PGN) {} },
+                                modifier = Modifier.fillMaxWidth(),
+                                height = 50.dp
+                            ) {
+                                Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Load & Review Sample Opera Game", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
                 items(filteredGames, key = { it.id }) { game ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -178,6 +168,41 @@ fun ReviewHubScreen(
                 }
             }
         }
+
+        // Upper Apple Liquid Glass Header
+        LiquidGlassTopBar(modifier = Modifier.align(Alignment.TopCenter)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    ReviewStarIllustration(size = 28.dp)
+                    Column {
+                        Text("Game History", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = "Unlimited Apex AI reviews & mistake drills",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ApexColors.TextSecondary
+                        )
+                    }
+                }
+                Tactile3DButton(
+                    onClick = { showImportDialog = true },
+                    height = 38.dp,
+                    cornerRadius = 9.dp,
+                    modifier = Modifier.width(96.dp)
+                ) {
+                    Icon(Icons.Rounded.UploadFile, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Import", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 
     if (showImportDialog) {
@@ -185,16 +210,12 @@ fun ReviewHubScreen(
         var error by remember { mutableStateOf<String?>(null) }
 
         Dialog(onDismissRequest = { showImportDialog = false }) {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
-                modifier = Modifier.border(1.dp, ApexColors.Border, RoundedCornerShape(18.dp))
-            ) {
+            DepthCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Import PGN for Review", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
+                    Text("Import PGN for Review", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = pgnText,
                         onValueChange = { pgnText = it; error = null },
@@ -219,12 +240,12 @@ fun ReviewHubScreen(
                         OutlinedButton(onClick = { showImportDialog = false }, modifier = Modifier.weight(1f)) {
                             Text("Cancel")
                         }
-                        Button(
+                        Tactile3DButton(
                             onClick = {
                                 onImportPgn(pgnText) { err -> error = err }
                                 if (error == null && pgnText.isNotBlank()) showImportDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
+                            height = 44.dp,
                             modifier = Modifier.weight(1.2f)
                         ) {
                             Text("Review", color = Color.White, fontWeight = FontWeight.Bold)

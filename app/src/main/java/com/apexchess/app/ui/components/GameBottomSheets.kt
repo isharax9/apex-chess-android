@@ -210,8 +210,8 @@ fun GameOptionsBottomSheet(
 
             HorizontalDivider(color = ApexColors.Border)
 
-            // Stockfish UCI Engine Resource Controls
-            Text("Stockfish Engine Tuning", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
+            // Apex AI Engine Resource Controls
+            Text("Apex AI Performance", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -313,7 +313,7 @@ fun NewGameBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Stockfish Opponent", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
+                    Text("Apex AI Opponent", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
                     Text(
                         text = "${activeBot.name} · ${if (activeBot.elo >= 3400) "3400+ MAX" else "${activeBot.elo} Elo"}",
                         style = MaterialTheme.typography.labelLarge,

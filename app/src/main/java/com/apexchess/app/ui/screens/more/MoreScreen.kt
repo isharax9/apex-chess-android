@@ -8,24 +8,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,17 +34,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.apexchess.app.data.local.UserProfileEntity
 import com.apexchess.app.domain.progression.AwardCatalog
+import com.apexchess.app.ui.components.AwardMedalIllustration
+import com.apexchess.app.ui.components.CoachAvatarIllustration
+import com.apexchess.app.ui.components.DepthCard
+import com.apexchess.app.ui.components.LiquidGlassTopBar
+import com.apexchess.app.ui.components.PlayBotMascotIllustration
 import com.apexchess.app.ui.theme.ApexColors
 
 /**
- * Clean matte-dark "More" hub housing Profile & Stats, Awards, Play Bots, Play Coach,
- * Stockfish Analysis Lab, Pass & Play, Board Themes, and Settings.
+ * Tactile depth-of-field "More" hub housing Profile & Stats, Awards, Play Bots, Play Coach,
+ * Apex AI Analysis Lab, Pass & Play, Board Themes, and Settings.
  */
 @Composable
 fun MoreScreen(
@@ -57,136 +62,152 @@ fun MoreScreen(
     onStartPassAndPlay: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    LazyColumn(
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ApexColors.Background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF282623), Color(0xFF201E1C)))
+            )
     ) {
-        item {
-            Text("More", style = MaterialTheme.typography.headlineMedium, color = ApexColors.TextPrimary)
-        }
-
-        // Account / Local Profile Card
-        item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, ApexColors.Border, RoundedCornerShape(14.dp))
-                    .clickable(onClick = onOpenProfile)
-            ) {
-                Row(
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = statusBarTop + 68.dp,
+                bottom = navBarBottom + 92.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Local Profile Card with depth & green avatar badge
+            item {
+                DepthCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .height(78.dp),
+                    cornerRadius = 15.dp,
+                    accentGlow = ApexColors.EmeraldPrimary,
+                    onClick = onOpenProfile
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ApexColors.EmeraldPrimary.copy(alpha = 0.2f))
-                            .border(1.5.dp, ApexColors.EmeraldPrimary, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = profile.avatarInitials,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ApexColors.EmeraldPrimary,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Brush.verticalGradient(listOf(Color(0xFF91C752), Color(0xFF5A882A))))
+                                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = profile.avatarInitials,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(profile.displayName, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Rapid ${profile.rapidElo} · Puzzles ${profile.puzzleElo} · ${profile.currentStreakDays}d streak",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ApexColors.TextSecondary
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ApexColors.TextMuted)
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(profile.displayName, style = MaterialTheme.typography.titleMedium, color = ApexColors.TextPrimary)
-                        Text(
-                            text = "Rapid ${profile.rapidElo} · Puzzles ${profile.puzzleElo} · ${profile.currentStreakDays}d streak",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ApexColors.TextSecondary
-                        )
+                }
+            }
+
+            // Play & Training Modes
+            item {
+                Text("Play & Analysis", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary, fontWeight = FontWeight.Bold)
+            }
+            item {
+                DepthCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 15.dp) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        MoreMenuRow("Play Bots", "20 Apex AI opponents (250–3400+ Elo)", onOpenBots) {
+                            PlayBotMascotIllustration(size = 32.dp)
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        MoreMenuRow("Play Coach", "Unlimited Apex AI hints & tactical feedback", onStartCoach) {
+                            CoachAvatarIllustration(size = 32.dp)
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        MoreMenuRow("Apex AI Analysis Lab", "Live multi-line evaluation & FEN/PGN explorer", onOpenAnalysis) {
+                            Icon(Icons.Rounded.Psychology, null, tint = ApexColors.TealBrilliant, modifier = Modifier.size(26.dp))
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        MoreMenuRow("Pass & Play", "2 players on one device with chess clocks", onStartPassAndPlay) {
+                            Icon(Icons.Rounded.Groups, null, tint = ApexColors.SkyGreat, modifier = Modifier.size(26.dp))
+                        }
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ApexColors.TextMuted)
+                }
+            }
+
+            // Profile, Awards & Customization
+            item {
+                Text("Account & App", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary, fontWeight = FontWeight.Bold)
+            }
+            item {
+                DepthCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 15.dp) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        MoreMenuRow("Profile & Stats", "Interactive ratings, streaks & history", onOpenProfile) {
+                            Icon(Icons.Rounded.Person, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        MoreMenuRow("Awards & Medals", "$unlockedAwardsCount / ${AwardCatalog.allAwards.size} unlocked", onOpenProfile) {
+                            AwardMedalIllustration(accentColor = ApexColors.GoldAccent, unlocked = true, size = 32.dp)
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        MoreMenuRow("Board Themes & Notation", "Green, Slate, Walnut, Figurine SAN", onOpenSettings) {
+                            Icon(Icons.Rounded.Palette, null, tint = ApexColors.EmeraldPrimary, modifier = Modifier.size(26.dp))
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                        MoreMenuRow("Apex AI & App Settings", "CPU threads, memory hash, review depth", onOpenSettings) {
+                            Icon(Icons.Rounded.Settings, null, tint = ApexColors.TextSecondary, modifier = Modifier.size(26.dp))
+                        }
+                    }
                 }
             }
         }
 
-        // Play & Training Modes
-        item {
-            Text("Play & Analysis", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
-        }
-        item {
-            MenuGroupCard {
-                MoreMenuRow(Icons.Rounded.SmartToy, ApexColors.EmeraldPrimary, "Play vs Bots", "20 Stockfish personas (250–3400+ Elo)", onOpenBots)
-                HorizontalDivider(color = ApexColors.Border)
-                MoreMenuRow(Icons.Rounded.School, ApexColors.GoldAccent, "Play with Coach", "Unlimited hints & real-time explanations", onStartCoach)
-                HorizontalDivider(color = ApexColors.Border)
-                MoreMenuRow(Icons.Rounded.Psychology, ApexColors.TealBrilliant, "Analysis Lab", "Live MultiPV 1–5 lines & FEN/PGN editor", onOpenAnalysis)
-                HorizontalDivider(color = ApexColors.Border)
-                MoreMenuRow(Icons.Rounded.Groups, ApexColors.SkyGreat, "Pass & Play", "2 players on one device with clocks", onStartPassAndPlay)
-            }
-        }
-
-        // Profile, Awards & Customization
-        item {
-            Text("Account & App", style = MaterialTheme.typography.labelLarge, color = ApexColors.TextSecondary)
-        }
-        item {
-            MenuGroupCard {
-                MoreMenuRow(Icons.Rounded.Person, ApexColors.TextPrimary, "Profile & Stats", "Ratings, streaks & game history", onOpenProfile)
-                HorizontalDivider(color = ApexColors.Border)
-                MoreMenuRow(
-                    Icons.Rounded.EmojiEvents,
-                    ApexColors.GoldAccent,
-                    "Awards & Medals",
-                    "$unlockedAwardsCount / ${AwardCatalog.allAwards.size} unlocked",
-                    onOpenProfile
-                )
-                HorizontalDivider(color = ApexColors.Border)
-                MoreMenuRow(Icons.Rounded.Palette, ApexColors.EmeraldPrimary, "Board Themes & Notation", "Green, Slate, Walnut, Figurine SAN", onOpenSettings)
-                HorizontalDivider(color = ApexColors.Border)
-                MoreMenuRow(Icons.Rounded.Settings, ApexColors.TextSecondary, "Engine & App Settings", "Stockfish threads, hash, review depth", onOpenSettings)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuGroupCard(content: @Composable () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, ApexColors.Border, RoundedCornerShape(14.dp))
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
+        // Upper Apple Liquid Glass Header
+        LiquidGlassTopBar(modifier = Modifier.align(Alignment.TopCenter)) {
+            Text("More", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
 
 @Composable
 private fun MoreMenuRow(
-    icon: ImageVector,
-    tint: Color,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(64.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+            leading()
+        }
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = ApexColors.TextPrimary)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = ApexColors.TextSecondary)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ApexColors.TextMuted)

@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -43,13 +45,15 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ApexColors.Background),
+            .background(ApexColors.Background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Text("Settings", style = MaterialTheme.typography.headlineMedium, color = ApexColors.TextPrimary)
-            Text("Customize board appearance and Official Stockfish performance", style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextSecondary)
+            Text("Customize board appearance and Apex AI performance", style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextSecondary)
         }
 
         // Board Theme Palette Selector
@@ -128,9 +132,9 @@ fun SettingsScreen(
             }
         }
 
-        // Stockfish Engine Configuration
+        // Apex AI Engine Configuration
         item {
-            SectionCard(title = "Official Stockfish Engine") {
+            SectionCard(title = "Apex AI Engine") {
                 Text(
                     text = "CPU Threads: ${settings.engineThreads}",
                     style = MaterialTheme.typography.labelLarge,
@@ -178,10 +182,10 @@ fun SettingsScreen(
         item {
             SectionCard(title = "About & Licensing") {
                 Text("Apex Chess v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = ApexColors.TextPrimary)
-                Text("Engine: $engineVersion", style = MaterialTheme.typography.labelSmall, color = ApexColors.EmeraldPrimary)
-                Text("NNUE Network: ${BuildConfig.STOCKFISH_NNUE_NAME}", style = MaterialTheme.typography.labelSmall, color = ApexColors.TextSecondary)
+                Text("Apex AI Engine: On-Device Neural Core", style = MaterialTheme.typography.labelSmall, color = ApexColors.EmeraldPrimary)
+                Text("Neural Network: ${BuildConfig.STOCKFISH_NNUE_NAME}", style = MaterialTheme.typography.labelSmall, color = ApexColors.TextSecondary)
                 Text(
-                    text = "Powered by Official Stockfish (GNU General Public License v3.0). All analysis, bots, and coaching run 100% locally on your device.",
+                    text = "All analysis, opponents, puzzles, and coaching run 100% locally on your device. Core engine licensed under GNU GPLv3.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = ApexColors.TextMuted
                 )

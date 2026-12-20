@@ -334,7 +334,7 @@ class GameReviewViewModel(
                         retryDrill = drill.copy(
                             solved = true,
                             showBestArrow = true,
-                            attemptMessage = "Spot on! $attemptedSan is Stockfish's best move."
+                            attemptMessage = "Spot on! $attemptedSan is Apex AI's top move."
                         )
                     )
                 }
@@ -363,7 +363,7 @@ class GameReviewViewModel(
                         retryDrill = drill.copy(
                             solved = true,
                             showBestArrow = true,
-                            attemptMessage = "Great find! $attemptedSan solves the problem (Stockfish's #1 was ${target.bestMoveSan ?: attemptedSan})."
+                            attemptMessage = "Great find! $attemptedSan solves the problem (Apex AI's #1 was ${target.bestMoveSan ?: attemptedSan})."
                         )
                     )
                 }

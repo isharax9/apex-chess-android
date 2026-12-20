@@ -2,6 +2,7 @@ package com.apexchess.app.data
 
 import com.apexchess.app.data.local.AwardUnlockEntity
 import com.apexchess.app.data.local.GameDao
+import com.apexchess.app.data.local.GameEntity
 import com.apexchess.app.data.local.LessonProgressEntity
 import com.apexchess.app.data.local.ProgressionDao
 import com.apexchess.app.data.local.PuzzleProgressEntity
@@ -10,6 +11,8 @@ import com.apexchess.app.domain.progression.ProgressionEngine
 import com.apexchess.app.domain.progression.RatingCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Instant
+import java.time.ZoneId
 
 class ProgressionRepository(
     private val progressionDao: ProgressionDao,
@@ -30,6 +33,80 @@ class ProgressionRepository(
     suspend fun getOrCreateProfile(): UserProfileEntity {
         return progressionDao.getProfile() ?: UserProfileEntity().also {
             progressionDao.upsertProfile(it)
+        }
+    }
+
+    /**
+     * Backfills local Rapid / Blitz / Bullet ratings, game counts, streak, and game awards
+     * from existing saved Room games when upgrading from v1 or starting with unindexed history.
+     */
+    suspend fun syncRatingsFromHistoryIfNeeded(games: List<GameEntity>) {
+        if (games.isEmpty()) return
+        var profile = getOrCreateProfile()
+        if (profile.rapidGames > 0 || profile.blitzGames > 0 || profile.bulletGames > 0) return
+
+        val ratedGames = games
+            .filter { it.mode == "BOT" || it.mode == "COACH" }
+            .sortedBy { it.createdAtEpochMs }
+        if (ratedGames.isEmpty()) return
+
+        for (game in ratedGames) {
+            val playerIsBlack = game.playerColor == "BLACK"
+            val opponentElo = if (playerIsBlack) game.whiteElo else game.blackElo
+            val playerWon = (game.result == "1-0" && !playerIsBlack) || (game.result == "0-1" && playerIsBlack)
+            val isDraw = game.result == "1/2-1/2"
+            if (game.result == "*") continue
+
+            val score = when {
+                playerWon -> 1.0
+                isDraw -> 0.5
+                else -> 0.0
+            }
+            val category = categoryForTimeControlLabel(game.timeControlLabel)
+            profile = when (category) {
+                RatingCategory.BULLET -> {
+                    val next = ProgressionEngine.calculateNewElo(profile.bulletElo, opponentElo, score, profile.bulletGames)
+                    profile.copy(bulletElo = next, bulletGames = profile.bulletGames + 1)
+                }
+                RatingCategory.BLITZ -> {
+                    val next = ProgressionEngine.calculateNewElo(profile.blitzElo, opponentElo, score, profile.blitzGames)
+                    profile.copy(blitzElo = next, blitzGames = profile.blitzGames + 1)
+                }
+                RatingCategory.RAPID, RatingCategory.PUZZLES -> {
+                    val next = ProgressionEngine.calculateNewElo(profile.rapidElo, opponentElo, score, profile.rapidGames)
+                    profile.copy(rapidElo = next, rapidGames = profile.rapidGames + 1)
+                }
+            }
+
+            val gameEpochDay = Instant.ofEpochMilli(game.createdAtEpochMs)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .toEpochDay()
+            profile = ProgressionEngine.updateDailyStreak(profile, todayEpochDay = gameEpochDay)
+
+            if (playerWon) {
+                progressionDao.unlockAward(AwardUnlockEntity("first_victory"))
+                if (game.termination == "CHECKMATE") progressionDao.unlockAward(AwardUnlockEntity("checkmate_artist"))
+                if (opponentElo >= 1500) progressionDao.unlockAward(AwardUnlockEntity("beat_1500"))
+                if (opponentElo >= 2000) progressionDao.unlockAward(AwardUnlockEntity("beat_2000"))
+            }
+            val acc = if (playerIsBlack) game.blackAccuracy else game.whiteAccuracy
+            if (acc != null && acc >= 90.0) {
+                progressionDao.unlockAward(AwardUnlockEntity("accuracy_90"))
+            }
+        }
+
+        if (games.size >= 10) progressionDao.unlockAward(AwardUnlockEntity("games_10"))
+        if (games.size >= 25) progressionDao.unlockAward(AwardUnlockEntity("games_25"))
+        evaluateStreakAwards(profile)
+        progressionDao.upsertProfile(profile)
+    }
+
+    companion object {
+        fun categoryForTimeControlLabel(label: String): RatingCategory = when {
+            label.contains("1 min", ignoreCase = true) || label.contains("2 | 1", ignoreCase = true) -> RatingCategory.BULLET
+            label.contains("3 | 2", ignoreCase = true) || label.contains("5 min", ignoreCase = true) -> RatingCategory.BLITZ
+            else -> RatingCategory.RAPID
         }
     }
 

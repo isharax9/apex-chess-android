@@ -50,8 +50,8 @@ object AwardCatalog {
         AwardDefinition("first_lesson", "Eager Student", "Complete your first guided lesson", "📘", 0xFF38BDF8),
         AwardDefinition("all_lessons", "Apex Graduate", "Complete all 12 guided lessons", "🎓", 0xFFA855F7),
         AwardDefinition("accuracy_90", "Precision 90+", "Finish a reviewed game with 90%+ accuracy", "90%", 0xFF1BADA6),
-        AwardDefinition("beat_1500", "Club Slayer", "Defeat a 1500+ Elo Stockfish bot", "15+", 0xFFD97706),
-        AwardDefinition("beat_2000", "Master Challenger", "Defeat a 2000+ Elo Stockfish bot", "20+", 0xFFC026D3)
+        AwardDefinition("beat_1500", "Club Slayer", "Defeat a 1500+ Elo Apex AI bot", "15+", 0xFFD97706),
+        AwardDefinition("beat_2000", "Master Challenger", "Defeat a 2000+ Elo Apex AI bot", "20+", 0xFFC026D3)
     )
 }
 

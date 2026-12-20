@@ -214,7 +214,7 @@ class CoachEngine(
             }
 
             HintLevel.EXACT_MOVE -> {
-                val detail = primaryMotif?.description ?: "This is Stockfish's strongest continuation."
+                val detail = primaryMotif?.description ?: "This is Apex AI's strongest continuation."
                 CoachHint(
                     level = level,
                     message = "Play $bestSan. $detail",
@@ -248,7 +248,7 @@ class CoachEngine(
 
             MoveClassification.BRILLIANT -> {
                 val base = "A stunning tactical sacrifice! "
-                base + (playedDetail ?: "Even though material is offered, Stockfish confirms the resulting initiative is crushing.")
+                base + (playedDetail ?: "Even though material is offered, Apex AI confirms the resulting initiative is crushing.")
             }
 
             MoveClassification.GREAT -> {
@@ -257,7 +257,7 @@ class CoachEngine(
             }
 
             MoveClassification.BEST -> {
-                playedDetail ?: "Spot on—this matches Stockfish's top choice and maintains maximum pressure."
+                playedDetail ?: "Spot on—this matches Apex AI's top choice and maintains maximum pressure."
             }
 
             MoveClassification.EXCELLENT -> {

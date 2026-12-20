@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -74,6 +76,8 @@ fun BotSelectionScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ApexColors.Background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
@@ -82,7 +86,7 @@ fun BotSelectionScreen(
                 color = ApexColors.TextPrimary
             )
             Text(
-                text = "Unlimited local Stockfish opponents from 250 Elo to full NNUE Max",
+                text = "Unlimited on-device Apex AI opponents from 250 Elo to 3400+ Max",
                 style = MaterialTheme.typography.bodyMedium,
                 color = ApexColors.TextSecondary
             )
