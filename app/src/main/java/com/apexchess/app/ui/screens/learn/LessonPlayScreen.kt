@@ -162,12 +162,13 @@ fun LessonPlayScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Coach Explanation Card
+        // Fixed-height Coach Explanation Card (prevents board shift across lesson steps)
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = ApexColors.Surface,
             modifier = Modifier
                 .fillMaxWidth()
+                .height(86.dp)
                 .padding(horizontal = 12.dp)
                 .border(
                     1.dp,
@@ -175,12 +176,19 @@ fun LessonPlayScreen(
                     RoundedCornerShape(12.dp)
                 )
         ) {
-            Text(
-                text = statusMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = ApexColors.TextPrimary,
-                modifier = Modifier.padding(14.dp)
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = statusMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ApexColors.TextPrimary,
+                    maxLines = 3
+                )
+            }
         }
 
         // Centered Board

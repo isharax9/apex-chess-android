@@ -274,14 +274,20 @@ fun PuzzleSolveScreen(
             color = ApexColors.Surface,
             modifier = Modifier
                 .fillMaxWidth()
+                .height(78.dp)
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(feedbackText, style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(feedbackText, style = MaterialTheme.typography.bodyMedium, color = ApexColors.TextPrimary, maxLines = 2)
                 if (showHintArrow && !currentPuzzle.hintText.isNullOrBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(currentPuzzle.hintText!!, style = MaterialTheme.typography.labelSmall, color = ApexColors.SkyGreat)
+                    Spacer(Modifier.height(2.dp))
+                    Text(currentPuzzle.hintText!!, style = MaterialTheme.typography.labelSmall, color = ApexColors.SkyGreat, maxLines = 1)
                 }
             }
         }

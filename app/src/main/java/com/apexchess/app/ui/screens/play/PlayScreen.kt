@@ -235,35 +235,61 @@ fun PlayScreen(
             )
         }
 
-        // 2. Contextual Coach Dual-Bubble Header / Game Over Banner
-        if (uiState.outcome.isOver) {
-            CompactGameOverBanner(
-                uiState = uiState,
-                onReviewGame = onReviewGame,
-                onRematch = onRematch
-            )
-        } else if (isCoachMode) {
-            CoachDualBubbleHeader(
-                uiState = uiState,
-                onTakeBack = onTakeBack,
-                onShowFollowUp = onShowFollowUp
-            )
-        } else if (uiState.activeHint != null) {
-            Surface(
-                color = ApexColors.Surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    text = uiState.activeHint.message,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ApexColors.SkyGreat,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        // 2. Fixed-Height Contextual Header Slot (locks chessboard Y-position with 0px vertical jitter!)
+        val headerSlotHeight = if (isCoachMode) 136.dp else 54.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(headerSlotHeight),
+            contentAlignment = if (isCoachMode) Alignment.BottomCenter else Alignment.Center
+        ) {
+            if (uiState.outcome.isOver) {
+                CompactGameOverBanner(
+                    uiState = uiState,
+                    onReviewGame = onReviewGame,
+                    onRematch = onRematch
                 )
+            } else if (isCoachMode) {
+                CoachDualBubbleHeader(
+                    uiState = uiState,
+                    onTakeBack = onTakeBack,
+                    onShowFollowUp = onShowFollowUp
+                )
+            } else if (uiState.activeHint != null) {
+                Surface(
+                    color = ApexColors.Surface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .border(1.dp, ApexColors.SkyGreat.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = uiState.activeHint.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexColors.SkyGreat,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            } else if (uiState.mode == PlayMode.BOT && !uiState.botQuip.isNullOrBlank()) {
+                Surface(
+                    color = ApexColors.Surface.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "${uiState.bot.name}: ${uiState.botQuip}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
 
@@ -565,9 +591,12 @@ private fun CoachDualBubbleHeader(
     }
     val bottomBubbleText = uiState.coachReplyComment
 
+    val hasBottomBubble = !bottomBubbleText.isNullOrBlank()
+    val hasErrorActions = feedback != null && feedback.classification.isKeyError
+
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -576,7 +605,7 @@ private fun CoachDualBubbleHeader(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             AnimatedContent(
                 targetState = topBubbleText,
@@ -594,25 +623,25 @@ private fun CoachDualBubbleHeader(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = text,
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFF22201D),
                             fontWeight = FontWeight.Medium,
-                            maxLines = 3,
+                            maxLines = if (hasBottomBubble || hasErrorActions) 2 else 3,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (feedback != null && feedback.classification.isKeyError) {
+                        if (hasErrorActions) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (feedback.refutationPvUci.isNotEmpty()) {
-                                    TextButton(onClick = onShowFollowUp, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
+                                if (feedback!!.refutationPvUci.isNotEmpty()) {
+                                    TextButton(onClick = onShowFollowUp, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
                                         Text("Show Follow-Up", style = MaterialTheme.typography.labelSmall, color = ApexColors.CrimsonBlunder, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                TextButton(onClick = onTakeBack, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(26.dp)) {
+                                TextButton(onClick = onTakeBack, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
                                     Text("Retry Move", style = MaterialTheme.typography.labelSmall, color = ApexColors.EmeraldDeep, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -621,9 +650,9 @@ private fun CoachDualBubbleHeader(
                 }
             }
 
-            if (!bottomBubbleText.isNullOrBlank()) {
+            if (hasBottomBubble) {
                 AnimatedContent(
-                    targetState = bottomBubbleText,
+                    targetState = bottomBubbleText!!,
                     transitionSpec = {
                         (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
                             slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 })
@@ -642,9 +671,9 @@ private fun CoachDualBubbleHeader(
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFF1F1D1A),
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
+                            maxLines = if (hasErrorActions) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }

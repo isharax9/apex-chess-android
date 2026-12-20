@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,7 +136,8 @@ class CoachVoiceSpeaker(context: Context) {
         val resolvedInfo = rawEngines.firstOrNull { it.name == resolvedPkg }
         _activeEngineLabel.value = friendlyEngineName(resolvedPkg, resolvedInfo?.label)
 
-        // 2. Discover offline/inbuilt English voices sorted by neural/HD quality first
+        // 2. Discover ONLY genuinely installed offline English voices (filter out `notInstalled`
+        // catalog placeholders that silently fall back to the default voice and sound identical!)
         val voiceOptions = mutableListOf(
             CoachVoiceOption(
                 voiceId = "",
@@ -144,25 +146,40 @@ class CoachVoiceSpeaker(context: Context) {
                 isHighQuality = true
             )
         )
-        val rawVoices: List<Voice> = runCatching {
+        val defaultVoiceName = runCatching { engine.defaultVoice?.name }.getOrNull().orEmpty()
+        val allEnglishVoices: List<Voice> = runCatching {
             engine.voices
-                ?.filter { v ->
-                    v.locale.language.equals("en", ignoreCase = true) && !v.isNetworkConnectionRequired
-                }
-                ?.sortedWith(
-                    compareByDescending<Voice> { isStudioNeuralVoice(it.name) }
-                        .thenByDescending { it.quality }
-                        .thenByDescending { isLikelyNeuralVoice(it.name) }
-                        .thenBy { countryPriority(it.locale.country) }
-                        .thenBy { it.latency }
-                        .thenBy { it.name }
-                )
-                ?.take(18)
+                ?.filter { v -> v.locale.language.equals("en", ignoreCase = true) }
                 .orEmpty()
         }.getOrDefault(emptyList())
 
+        Log.i(
+            "ApexTTS",
+            "Engine=$resolvedPkg defaultVoice=$defaultVoiceName totalEnglish=${allEnglishVoices.size}"
+        )
+
+        val installedVoices = allEnglishVoices
+            .filter { v -> isVoiceActuallyInstalledOffline(v) }
+            .filterNot { v -> v.name == defaultVoiceName } // Avoid duplicating "Phone Natural Default"
+            .distinctBy { v -> canonicalVoiceKey(v) }
+            .sortedWith(
+                compareByDescending<Voice> { isStudioNeuralVoice(it.name) }
+                    .thenByDescending { it.quality }
+                    .thenBy { countryPriority(it.locale.country) }
+                    .thenBy { it.latency }
+                    .thenBy { it.name }
+            )
+            .take(12)
+
+        for (v in installedVoices) {
+            Log.i(
+                "ApexTTS",
+                "Installed voice: name=${v.name} locale=${v.locale} q=${v.quality} lat=${v.latency} net=${v.isNetworkConnectionRequired} features=${v.features}"
+            )
+        }
+
         val regionCounters = mutableMapOf<String, Int>()
-        for (v in rawVoices) {
+        for (v in installedVoices) {
             val region = when (v.locale.country.uppercase(Locale.US)) {
                 "US" -> "US"
                 "GB" -> "UK"
@@ -170,27 +187,28 @@ class CoachVoiceSpeaker(context: Context) {
                 "IN" -> "IN"
                 "CA" -> "CA"
                 "IE" -> "IE"
+                "NG" -> "NG"
                 else -> v.locale.country.ifBlank { "EN" }
             }
             val count = (regionCounters[region] ?: 0) + 1
             regionCounters[region] = count
             val qualityTag = when {
-                isStudioNeuralVoice(v.name) -> "Studio Neural"
-                isLikelyNeuralVoice(v.name) -> "Neural HD"
+                isStudioNeuralVoice(v.name) -> "Neural"
                 v.quality >= Voice.QUALITY_HIGH -> "HD"
-                else -> "Standard"
+                else -> "Classic"
             }
-            val engineTag = when {
-                resolvedPkg.contains("samsung", ignoreCase = true) -> "Samsung"
-                resolvedPkg.contains("google", ignoreCase = true) -> "Phone"
-                else -> "Voice"
+            val voiceCode = shortVoiceCode(v.name)
+            val label = if (voiceCode.isNotBlank()) {
+                "$region · $voiceCode ($qualityTag)"
+            } else {
+                "$region Voice $count ($qualityTag)"
             }
             voiceOptions.add(
                 CoachVoiceOption(
                     voiceId = v.name,
-                    displayLabel = "$engineTag $region $count · $qualityTag",
+                    displayLabel = label,
                     regionTag = region,
-                    isHighQuality = v.quality >= Voice.QUALITY_HIGH || isLikelyNeuralVoice(v.name)
+                    isHighQuality = v.quality >= Voice.QUALITY_HIGH || isStudioNeuralVoice(v.name)
                 )
             )
         }
@@ -301,6 +319,58 @@ class CoachVoiceSpeaker(context: Context) {
         !rawLabel.isNullOrBlank() -> rawLabel
         pkg.isBlank() -> "Phone Built-in TTS"
         else -> pkg.substringAfterLast('.')
+    }
+
+    private fun isVoiceActuallyInstalledOffline(voice: Voice): Boolean {
+        if (voice.isNetworkConnectionRequired) return false
+        val features = runCatching { voice.features }.getOrNull().orEmpty()
+        // Critical Android/Google TTS check: voices with `notInstalled` are catalog entries only;
+        // selecting them silently falls back to the single system default voice!
+        if (features.any { it.equals(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED, ignoreCase = true) }) {
+            return false
+        }
+        if (features.any { it.equals("notInstalled", ignoreCase = true) }) {
+            return false
+        }
+        // Also ignore bare locale aliases (e.g. "en-US-language") that mirror the default voice
+        if (voice.name.endsWith("-language", ignoreCase = true)) return false
+        return true
+    }
+
+    private fun canonicalVoiceKey(voice: Voice): String {
+        // Deduplicate `-local` / `-network` / `-multi` suffixes that point to the exact same speaker model
+        return voice.name
+            .lowercase(Locale.US)
+            .removeSuffix("-local")
+            .removeSuffix("-network")
+            .removeSuffix("-embedded")
+    }
+
+    private fun shortVoiceCode(voiceName: String): String {
+        val parts = voiceName.lowercase(Locale.US)
+            .removeSuffix("-local")
+            .removeSuffix("-network")
+            .split('-', '_')
+        val token = parts.lastOrNull { it.length in 3..7 && it != "x" && it != "en" && it != "us" && it != "gb" && it != "au" && it != "in" }
+            ?: return ""
+        return when (token) {
+            "iob" -> "Aria"
+            "iog" -> "Maya"
+            "iol" -> "Leo"
+            "iom" -> "Noah"
+            "sfg" -> "Clara"
+            "tpc" -> "Nora"
+            "tpd" -> "Liam"
+            "tpf" -> "Elena"
+            "gba" -> "Sophie"
+            "gbb" -> "Arthur"
+            "gbc" -> "Emma"
+            "gbd" -> "Oliver"
+            "gbg" -> "Charlotte"
+            "rjs" -> "George"
+            "fis" -> "Grace"
+            else -> token.replaceFirstChar { it.uppercase() }
+        }
     }
 
     private fun isStudioNeuralVoice(voiceName: String): Boolean {
