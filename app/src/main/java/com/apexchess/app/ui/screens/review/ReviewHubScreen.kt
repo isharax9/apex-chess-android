@@ -3,13 +3,13 @@ package com.apexchess.app.ui.screens.review
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.apexchess.app.data.local.GameEntity
-import com.apexchess.app.ui.screens.home.RecentGameRow
+import com.apexchess.app.ui.screens.home.GameHistoryRow
 import com.apexchess.app.ui.theme.ApexColors
 
 private val SAMPLE_OPERA_GAME_PGN = """
@@ -64,6 +65,20 @@ fun ReviewHubScreen(
     onImportPgn: (String, onError: (String) -> Unit) -> Unit
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val filteredGames = remember(games, searchQuery) {
+        if (searchQuery.isBlank()) games
+        else {
+            val q = searchQuery.trim().lowercase()
+            games.filter {
+                it.whiteName.lowercase().contains(q) ||
+                    it.blackName.lowercase().contains(q) ||
+                    (it.openingName?.lowercase()?.contains(q) == true) ||
+                    (it.ecoCode?.lowercase()?.contains(q) == true)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -78,47 +93,54 @@ fun ReviewHubScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Game Review",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = ApexColors.TextPrimary
-                )
+                Text("Game History & Review", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
                 Text(
                     text = "Unlimited local Stockfish WDL reviews & mistake drills",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = ApexColors.TextSecondary
                 )
             }
             Button(
                 onClick = { showImportDialog = true },
                 colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(10.dp)
             ) {
-                Icon(Icons.Rounded.UploadFile, null, tint = Color(0xFF052E16), modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.UploadFile, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Import PGN", color = Color(0xFF052E16), fontWeight = FontWeight.Bold)
+                Text("Import", color = Color.White, fontWeight = FontWeight.Bold)
             }
+        }
+
+        if (games.isNotEmpty()) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search opponent or opening...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = ApexColors.TextMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            )
         }
 
         if (games.isEmpty()) {
             Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
-                    .border(1.dp, ApexColors.Border, RoundedCornerShape(18.dp))
+                    .border(1.dp, ApexColors.Border, RoundedCornerShape(16.dp))
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "Review Any Game Offline",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = ApexColors.TextPrimary
-                    )
+                    Text("Review Any Game Offline", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
                     Text(
                         text = "Finished matches appear here automatically. You can also import any PGN or test right away with Paul Morphy's Opera Game.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -126,7 +148,8 @@ fun ReviewHubScreen(
                     )
                     Button(
                         onClick = { onImportPgn(SAMPLE_OPERA_GAME_PGN) {} },
-                        colors = ButtonDefaults.buttonColors(containerColor = ApexColors.TealBrilliant)
+                        colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -137,23 +160,19 @@ fun ReviewHubScreen(
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(games, key = { it.id }) { game ->
+                items(filteredGames, key = { it.id }) { game ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
-                            RecentGameRow(game = game, onClick = { onReviewGame(game.id) })
+                        Box(modifier = Modifier.weight(1f)) {
+                            GameHistoryRow(game = game, onReviewClick = { onReviewGame(game.id) })
                         }
                         IconButton(onClick = { onDeleteGame(game.id) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Delete",
-                                tint = ApexColors.TextMuted
-                            )
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = ApexColors.TextMuted)
                         }
                     }
                 }
@@ -167,19 +186,15 @@ fun ReviewHubScreen(
 
         Dialog(onDismissRequest = { showImportDialog = false }) {
             Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = ApexColors.SurfaceElevated),
-                modifier = Modifier.border(1.dp, ApexColors.Border, RoundedCornerShape(20.dp))
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = ApexColors.Surface),
+                modifier = Modifier.border(1.dp, ApexColors.Border, RoundedCornerShape(18.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Import PGN for Review",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = ApexColors.TextPrimary
-                    )
+                    Text("Import PGN for Review", style = MaterialTheme.typography.titleLarge, color = ApexColors.TextPrimary)
                     OutlinedTextField(
                         value = pgnText,
                         onValueChange = { pgnText = it; error = null },
@@ -201,10 +216,9 @@ fun ReviewHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showImportDialog = false },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Cancel") }
+                        OutlinedButton(onClick = { showImportDialog = false }, modifier = Modifier.weight(1f)) {
+                            Text("Cancel")
+                        }
                         Button(
                             onClick = {
                                 onImportPgn(pgnText) { err -> error = err }
@@ -213,7 +227,7 @@ fun ReviewHubScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
                             modifier = Modifier.weight(1.2f)
                         ) {
-                            Text("Review", color = Color(0xFF052E16), fontWeight = FontWeight.Bold)
+                            Text("Review", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

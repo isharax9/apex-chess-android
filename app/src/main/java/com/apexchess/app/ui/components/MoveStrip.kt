@@ -20,17 +20,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.ui.theme.ApexColors
 import com.apexchess.app.ui.theme.ApexTextStyles
 
 /**
- * Slim single-row horizontally scrollable SAN move strip with tabular numerals.
+ * Slim single-row horizontally scrollable SAN move strip with tabular numerals
+ * and optional Figurine Algebraic Notation (♘e7+, ♔c8, ♕d8#).
  */
 @Composable
 fun CompactMoveStrip(
     sanMoves: List<String>,
     selectedPly: Int,
     openingLabel: String?,
+    useFigurineNotation: Boolean = true,
     onSelectPly: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,6 +73,10 @@ fun CompactMoveStrip(
                     val ply = idx + 1
                     val isSelected = selectedPly == ply
                     val isWhiteMove = idx % 2 == 0
+                    val displaySan = if (useFigurineNotation) {
+                        SanFormatter.toFigurineSan(san, isWhiteMove)
+                    } else san
+
                     if (isWhiteMove) {
                         Text(
                             text = "${idx / 2 + 1}.",
@@ -84,7 +91,7 @@ fun CompactMoveStrip(
                         modifier = Modifier.clickable { onSelectPly(ply) }
                     ) {
                         Text(
-                            text = san,
+                            text = displaySan,
                             style = ApexTextStyles.TabularMove,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isSelected) ApexColors.TextPrimary else ApexColors.TextSecondary,

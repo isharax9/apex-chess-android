@@ -61,6 +61,7 @@ import com.apexchess.app.ui.components.ChessBoardCanvas
 import com.apexchess.app.ui.components.CompactMoveStrip
 import com.apexchess.app.ui.components.GameActionBar
 import com.apexchess.app.ui.components.GameOptionsBottomSheet
+import com.apexchess.app.ui.components.GameOverModal
 import com.apexchess.app.ui.components.NewGameBottomSheet
 import com.apexchess.app.ui.components.PlayerStrip
 import com.apexchess.app.ui.components.VerticalEvalBar
@@ -91,6 +92,7 @@ fun PlayScreen(
     onRefreshEvalBar: () -> Unit,
     onExportPgn: () -> String,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onDismissGameOverModal: () -> Unit,
     onReviewGame: (Long) -> Unit,
     onBack: () -> Unit
 ) {
@@ -277,12 +279,14 @@ fun PlayScreen(
                         showLegalMoves = settings.showLegalMoves,
                         autoQueen = settings.autoQueen,
                         hapticsEnabled = settings.hapticsEnabled,
+                        showMoveTrails = settings.showMoveTrails,
                         cornerRadius = 0.dp,
                         lastMoveFrom = uiState.lastMoveShown?.from,
                         lastMoveTo = uiState.lastMoveShown?.to,
                         hintSquare = uiState.activeHint?.highlightSquare,
                         arrows = uiState.arrows,
                         badge = uiState.squareBadge,
+                        kingOutcomeOverlay = if (uiState.isViewingLive && uiState.outcome.isOver) uiState.outcome else null,
                         allowedMoverColor = if (uiState.mode == PlayMode.OTB) null else uiState.playerColor,
                         onMoveSelected = onMove,
                         modifier = Modifier.size(boardSide)
@@ -312,6 +316,7 @@ fun PlayScreen(
                     openingLabel = if (uiState.mode != PlayMode.OTB && !uiState.botQuip.isNullOrBlank()) {
                         "${uiState.bot.name}: ${uiState.botQuip}"
                     } else null,
+                    useFigurineNotation = settings.useFigurineNotation,
                     onSelectPly = onJumpToPly
                 )
             }
@@ -327,6 +332,8 @@ fun PlayScreen(
         } else "Hint"
 
         GameActionBar(
+            isGameOver = uiState.outcome.isOver,
+            canReview = uiState.savedGameId != null,
             canHint = uiState.isViewingLive && uiState.isPlayersTurn && !uiState.isBotThinking,
             canStepBack = uiState.viewingPly > 0,
             canStepForward = uiState.viewingPly < uiState.moves.size,
@@ -336,7 +343,47 @@ fun PlayScreen(
             onHint = onHint,
             onBack = onStepBack,
             onForward = onStepForward,
-            onNewGame = { showNewGameSheet = true }
+            onNewGame = { showNewGameSheet = true },
+            onGameReview = { uiState.savedGameId?.let(onReviewGame) }
+        )
+    }
+
+    // Game Over Popup Modal with instant Stockfish Quick-Review summary
+    if (uiState.outcome.isOver && uiState.showGameOverModal) {
+        val headline = when {
+            uiState.outcome.winner == null -> "Game Drawn"
+            uiState.mode == PlayMode.OTB -> if (uiState.outcome.winner == PieceColor.WHITE) "White Wins!" else "Black Wins!"
+            uiState.outcome.winner == uiState.playerColor -> "You Beat ${uiState.bot.name}!"
+            else -> "${uiState.bot.name} Won"
+        }
+        val subtitle = "by " + uiState.outcome.termination.name.lowercase()
+            .replace('_', ' ')
+            .replaceFirstChar { it.uppercase() }
+
+        GameOverModal(
+            headline = headline,
+            subtitle = subtitle,
+            eloDeltaLabel = uiState.eloDeltaLabel,
+            quickReview = uiState.quickReview,
+            canOpenReview = uiState.savedGameId != null,
+            onSharePgn = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Apex Chess PGN", onExportPgn()))
+                Toast.makeText(context, "PGN copied to clipboard", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = onDismissGameOverModal,
+            onOpenGameReview = {
+                onDismissGameOverModal()
+                uiState.savedGameId?.let(onReviewGame)
+            },
+            onNewGame = {
+                onDismissGameOverModal()
+                showNewGameSheet = true
+            },
+            onRematch = {
+                onDismissGameOverModal()
+                onRematch()
+            }
         )
     }
 

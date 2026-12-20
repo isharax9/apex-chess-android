@@ -113,6 +113,12 @@ fun SettingsScreen(
                 ToggleRow("Show Eval Bar in Standard Bot Games", settings.showEvalBarInBotGames) { v ->
                     onUpdateSettings { it.copy(showEvalBarInBotGames = v) }
                 }
+                ToggleRow("Figurine Move Notation (♘f3, ♕d8#)", settings.useFigurineNotation) { v ->
+                    onUpdateSettings { it.copy(useFigurineNotation = v) }
+                }
+                ToggleRow("Subtle Piece Motion Trails", settings.showMoveTrails) { v ->
+                    onUpdateSettings { it.copy(showMoveTrails = v) }
+                }
                 ToggleRow("Sound Effects", settings.soundEnabled) { v ->
                     onUpdateSettings { it.copy(soundEnabled = v) }
                 }

@@ -192,6 +192,12 @@ fun GameOptionsBottomSheet(
 
             // Display & Tactile Switches
             SheetToggleRow("Evaluation Bar", showEvalBar, onToggleEvalBar)
+            SheetToggleRow("Figurine Notation (♘f3, ♕d8#)", settings.useFigurineNotation) { v ->
+                onUpdateSettings { it.copy(useFigurineNotation = v) }
+            }
+            SheetToggleRow("Piece Motion Trails", settings.showMoveTrails) { v ->
+                onUpdateSettings { it.copy(showMoveTrails = v) }
+            }
             SheetToggleRow("Move Coordinates", settings.showCoordinates) { v ->
                 onUpdateSettings { it.copy(showCoordinates = v) }
             }

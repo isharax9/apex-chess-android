@@ -1,0 +1,243 @@
+package com.apexchess.app.ui.screens.learn
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import com.apexchess.app.ApexChessApplication
+import com.apexchess.app.core.chess.ChessMove
+import com.apexchess.app.core.chess.FenCodec
+import com.apexchess.app.core.chess.MoveGenerator
+import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.data.preferences.AppSettings
+import com.apexchess.app.domain.lessons.ChessLesson
+import com.apexchess.app.domain.lessons.LessonCatalog
+import com.apexchess.app.ui.audio.ChessSound
+import com.apexchess.app.ui.components.ChessBoardCanvas
+import com.apexchess.app.ui.theme.ApexColors
+import kotlinx.coroutines.launch
+
+/**
+ * Interactive Guided Lesson Runner with Coach explanations, hint arrows, and step progression.
+ */
+@Composable
+fun LessonPlayScreen(
+    app: ApexChessApplication,
+    lesson: ChessLesson,
+    settings: AppSettings,
+    onCompleted: () -> Unit,
+    onBack: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+
+    var stepIndex by remember(lesson.id) { mutableIntStateOf(0) }
+    val step = lesson.steps[stepIndex.coerceIn(0, lesson.steps.lastIndex)]
+
+    var board by remember(lesson.id, stepIndex) { mutableStateOf(FenCodec.parse(step.fen)) }
+    var lastMove by remember(lesson.id, stepIndex) { mutableStateOf<ChessMove?>(null) }
+    var stepSolved by remember(lesson.id, stepIndex) { mutableStateOf(false) }
+    var showHint by remember(lesson.id, stepIndex) { mutableStateOf(false) }
+    var statusMessage by remember(lesson.id, stepIndex) { mutableStateOf(step.coachMessage) }
+
+    val progressFrac = (stepIndex + if (stepSolved) 1 else 0).toFloat() / lesson.steps.size.coerceAtLeast(1)
+
+    fun onUserMove(move: ChessMove) {
+        if (stepSolved) return
+        val matched = step.acceptedMovesUci.any { it.equals(move.toUci(), ignoreCase = true) }
+        if (matched) {
+            board = MoveGenerator.applyMove(board, move)
+            lastMove = move
+            stepSolved = true
+            showHint = false
+            statusMessage = step.successMessage
+            app.soundPlayer.play(ChessSound.PROMOTE, settings.soundEnabled, settings.hapticsEnabled)
+            if (settings.hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        } else {
+            app.soundPlayer.play(ChessSound.ILLEGAL, settings.soundEnabled, settings.hapticsEnabled)
+            statusMessage = "Not quite that move! Re-read the Coach tip or tap Hint to see the arrow."
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ApexColors.Background)
+            .statusBarsPadding()
+    ) {
+        // Header + Lesson Progress
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = ApexColors.TextSecondary)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(lesson.title, style = MaterialTheme.typography.titleMedium, color = ApexColors.TextPrimary)
+                Text(
+                    text = "Step ${stepIndex + 1} of ${lesson.steps.size} · ${step.title}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ApexColors.TextSecondary
+                )
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { progressFrac },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp)),
+            color = ApexColors.EmeraldPrimary,
+            trackColor = ApexColors.SurfaceBright
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        // Coach Explanation Card
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = ApexColors.Surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .border(
+                    1.dp,
+                    if (stepSolved) ApexColors.EmeraldPrimary else ApexColors.SkyGreat.copy(alpha = 0.55f),
+                    RoundedCornerShape(12.dp)
+                )
+        ) {
+            Text(
+                text = statusMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = ApexColors.TextPrimary,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+
+        // Centered Board
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            val side = min(maxWidth, maxHeight)
+            ChessBoardCanvas(
+                board = board,
+                flipped = board.sideToMove == PieceColor.BLACK && !stepSolved,
+                interactive = !stepSolved,
+                palette = settings.boardPalette,
+                showCoordinates = settings.showCoordinates,
+                showLegalMoves = settings.showLegalMoves,
+                autoQueen = false,
+                hapticsEnabled = settings.hapticsEnabled,
+                showMoveTrails = settings.showMoveTrails,
+                cornerRadius = 0.dp,
+                lastMoveFrom = lastMove?.from,
+                lastMoveTo = lastMove?.to,
+                arrows = if (showHint) listOfNotNull(step.hintArrow) else emptyList(),
+                onMoveSelected = ::onUserMove,
+                modifier = Modifier.size(side)
+            )
+        }
+
+        // Bottom Controls
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ApexColors.Surface)
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!stepSolved) {
+                OutlinedButton(
+                    onClick = { showHint = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Lightbulb, null, tint = ApexColors.GoldAccent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Show Hint Arrow")
+                }
+            } else {
+                val isLastStep = stepIndex + 1 >= lesson.steps.size
+                Button(
+                    onClick = {
+                        if (!isLastStep) {
+                            stepIndex += 1
+                        } else {
+                            scope.launch {
+                                app.progressionRepository.recordLessonCompleted(
+                                    lessonId = lesson.id,
+                                    totalSteps = lesson.steps.size,
+                                    totalCatalogLessons = LessonCatalog.allLessons.size
+                                )
+                                onCompleted()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ApexColors.EmeraldPrimary),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text(
+                        text = if (isLastStep) "Complete Lesson ✓" else "Next Step →",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}

@@ -195,6 +195,8 @@ class GameReviewViewModel(
             }
 
             app.gameRepository.saveReviewReport(game.id, report)
+            val playerAcc = if (game.playerColor == PieceColor.BLACK.name) report.blackAccuracy else report.whiteAccuracy
+            app.progressionRepository.recordReviewAccuracy(playerAcc)
 
             _uiState.update {
                 it.copy(

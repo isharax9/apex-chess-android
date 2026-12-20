@@ -11,22 +11,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,15 +42,24 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.data.local.UserProfileEntity
 import com.apexchess.app.data.preferences.AppSettings
+import com.apexchess.app.domain.lessons.LessonCatalog
+import com.apexchess.app.domain.puzzles.ChessPuzzle
 import com.apexchess.app.ui.screens.analysis.AnalysisScreen
 import com.apexchess.app.ui.screens.analysis.AnalysisViewModel
 import com.apexchess.app.ui.screens.bots.BotSelectionScreen
 import com.apexchess.app.ui.screens.home.HomeScreen
+import com.apexchess.app.ui.screens.learn.LearnPathScreen
+import com.apexchess.app.ui.screens.learn.LessonPlayScreen
+import com.apexchess.app.ui.screens.more.MoreScreen
 import com.apexchess.app.ui.screens.play.PlayMode
 import com.apexchess.app.ui.screens.play.PlayScreen
 import com.apexchess.app.ui.screens.play.PlayViewModel
 import com.apexchess.app.ui.screens.play.TimeControl
+import com.apexchess.app.ui.screens.profile.ProfileScreen
+import com.apexchess.app.ui.screens.puzzles.PuzzleSolveScreen
+import com.apexchess.app.ui.screens.puzzles.PuzzlesPathScreen
 import com.apexchess.app.ui.screens.review.GameReviewScreen
 import com.apexchess.app.ui.screens.review.GameReviewViewModel
 import com.apexchess.app.ui.screens.review.ReviewHubScreen
@@ -59,7 +71,6 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Edge-to-edge matte-dark status (#302E2B) and navigation (#262421) bar styling
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(0xFF302E2B.toInt()),
             navigationBarStyle = SystemBarStyle.dark(0xFF262421.toInt())
@@ -75,10 +86,10 @@ class MainActivity : ComponentActivity() {
 
 private enum class BottomTab(val route: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Rounded.Home),
-    BOTS("bots", "Bots", Icons.Rounded.SmartToy),
+    PUZZLES("puzzles", "Puzzles", Icons.Rounded.Extension),
+    LEARN("learn", "Learn", Icons.Rounded.School),
     REVIEW("review_hub", "Review", Icons.Rounded.AutoGraph),
-    ANALYSIS("analysis", "Analyze", Icons.Rounded.Psychology),
-    SETTINGS("settings", "Settings", Icons.Rounded.Settings)
+    MORE("more", "More", Icons.Rounded.Menu)
 }
 
 @Composable
@@ -88,15 +99,34 @@ private fun ApexChessRoot(app: ApexChessApplication) {
 
     val engineState by app.stockfishService.state.collectAsStateWithLifecycle()
     val settings by app.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val profile by app.progressionRepository.observeProfile().collectAsStateWithLifecycle(initialValue = UserProfileEntity())
     val allGames by app.gameRepository.observeAllGames().collectAsStateWithLifecycle(initialValue = emptyList())
-    val recentGames by app.gameRepository.observeRecentGames(5).collectAsStateWithLifecycle(initialValue = emptyList())
+    val recentGames by app.gameRepository.observeRecentGames(6).collectAsStateWithLifecycle(initialValue = emptyList())
     val botProgressList by app.gameRepository.observeBotProgress().collectAsStateWithLifecycle(initialValue = emptyList())
+    val puzzleProgressList by app.progressionRepository.observePuzzleProgress().collectAsStateWithLifecycle(initialValue = emptyList())
+    val lessonProgressList by app.progressionRepository.observeLessonProgress().collectAsStateWithLifecycle(initialValue = emptyList())
+    val awardsList by app.progressionRepository.observeAwards().collectAsStateWithLifecycle(initialValue = emptyList())
+
     val botProgressMap = remember(botProgressList) { botProgressList.associateBy { it.botId } }
+    val solvedPuzzleIds = remember(puzzleProgressList) { puzzleProgressList.filter { it.solved }.map { it.puzzleId }.toSet() }
+    val completedLessonIds = remember(lessonProgressList) { lessonProgressList.filter { it.completed }.map { it.lessonId }.toSet() }
+    val unlockedAwardIds = remember(awardsList) { awardsList.map { it.awardId }.toSet() }
+
+    val dailyPuzzle = remember { app.puzzleEngine.dailyPuzzle() }
+    var personalPuzzles by remember { mutableStateOf<List<ChessPuzzle>>(emptyList()) }
+    LaunchedEffect(allGames.size) {
+        val plies = app.gameRepository.getPersonalMistakePlies(40)
+        personalPuzzles = app.puzzleEngine.buildPersonalPuzzles(plies)
+    }
+
     val engineVersion = remember(engineState) { app.stockfishService.engineVersion() }
 
     val navBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
     val showBottomBar = BottomTab.entries.any { it.route == currentRoute }
+    val isEdgeToEdgeBoardRoute = currentRoute?.startsWith("play/") == true ||
+        currentRoute?.startsWith("puzzle_solve/") == true ||
+        currentRoute?.startsWith("lesson_play/") == true
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -125,11 +155,9 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         }
     }
 
-    val isFullScreenPlay = currentRoute?.startsWith("play/") == true
-
     Scaffold(
         containerColor = ApexColors.Background,
-        contentWindowInsets = if (isFullScreenPlay) WindowInsets(0, 0, 0, 0) else ScaffoldDefaultsInsets(),
+        contentWindowInsets = if (isEdgeToEdgeBoardRoute) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
@@ -162,33 +190,63 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 .padding(innerPadding)
         ) {
             NavHost(navController = navController, startDestination = BottomTab.HOME.route) {
+                // TAB 1: HOME HUB
                 composable(BottomTab.HOME.route) {
                     HomeScreen(
+                        profile = profile,
                         engineState = engineState,
-                        engineVersion = engineVersion,
+                        dailyPuzzle = dailyPuzzle,
                         recentGames = recentGames,
-                        onOpenBots = { navigateTopLevel(BottomTab.BOTS.route) },
+                        onOpenProfile = { navController.navigate("profile") },
+                        onOpenDailyPuzzle = {
+                            if (dailyPuzzle != null) {
+                                navController.navigate("puzzle_solve/DAILY/${dailyPuzzle.id}")
+                            } else {
+                                navigateTopLevel(BottomTab.PUZZLES.route)
+                            }
+                        },
+                        onOpenPuzzles = { navigateTopLevel(BottomTab.PUZZLES.route) },
+                        onOpenBots = { navController.navigate("bots") },
                         onStartQuickCoach = {
                             launchMatch(PlayMode.COACH, "bot_nadia", PieceColor.WHITE, TimeControl.UNLIMITED)
                         },
-                        onOpenReviewHub = { navigateTopLevel(BottomTab.REVIEW.route) },
-                        onOpenAnalysis = { navigateTopLevel(BottomTab.ANALYSIS.route) },
+                        onStartQuickRematch = { botId ->
+                            launchMatch(PlayMode.BOT, botId, PieceColor.WHITE, TimeControl.RAPID_10_0)
+                        },
                         onStartPassAndPlay = {
                             launchMatch(PlayMode.OTB, "bot_nadia", PieceColor.WHITE, TimeControl.RAPID_10_0)
                         },
+                        onOpenAnalysis = { navController.navigate("analysis") },
+                        onOpenReviewHub = { navigateTopLevel(BottomTab.REVIEW.route) },
                         onReviewGame = ::openGameReview
                     )
                 }
 
-                composable(BottomTab.BOTS.route) {
-                    BotSelectionScreen(
-                        botProgressMap = botProgressMap,
-                        onStartMatch = { botId, mode, color, tc ->
-                            launchMatch(mode, botId, color, tc)
+                // TAB 2: PUZZLES MAP
+                composable(BottomTab.PUZZLES.route) {
+                    PuzzlesPathScreen(
+                        profile = profile,
+                        curatedPuzzles = app.puzzleEngine.curatedPuzzles,
+                        dailyPuzzle = dailyPuzzle,
+                        personalPuzzles = personalPuzzles,
+                        solvedIds = solvedPuzzleIds,
+                        onLaunchPuzzle = { mode, puzzleId ->
+                            navController.navigate("puzzle_solve/$mode/$puzzleId")
                         }
                     )
                 }
 
+                // TAB 3: LEARN PATH
+                composable(BottomTab.LEARN.route) {
+                    LearnPathScreen(
+                        completedLessonIds = completedLessonIds,
+                        onStartLesson = { lessonId ->
+                            navController.navigate("lesson_play/$lessonId")
+                        }
+                    )
+                }
+
+                // TAB 4: GAME HISTORY & REVIEW HUB
                 composable(BottomTab.REVIEW.route) {
                     val reviewVm: GameReviewViewModel = viewModel(factory = GameReviewViewModel.Factory(app))
                     ReviewHubScreen(
@@ -205,7 +263,35 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     )
                 }
 
-                composable(BottomTab.ANALYSIS.route) {
+                // TAB 5: MORE MENU
+                composable(BottomTab.MORE.route) {
+                    MoreScreen(
+                        profile = profile,
+                        unlockedAwardsCount = unlockedAwardIds.size,
+                        onOpenProfile = { navController.navigate("profile") },
+                        onOpenBots = { navController.navigate("bots") },
+                        onStartCoach = {
+                            launchMatch(PlayMode.COACH, "bot_nadia", PieceColor.WHITE, TimeControl.UNLIMITED)
+                        },
+                        onOpenAnalysis = { navController.navigate("analysis") },
+                        onStartPassAndPlay = {
+                            launchMatch(PlayMode.OTB, "bot_nadia", PieceColor.WHITE, TimeControl.RAPID_10_0)
+                        },
+                        onOpenSettings = { navController.navigate("settings") }
+                    )
+                }
+
+                // SECONDARY ROUTES (Preserving 100% of existing features)
+                composable("bots") {
+                    BotSelectionScreen(
+                        botProgressMap = botProgressMap,
+                        onStartMatch = { botId, mode, color, tc ->
+                            launchMatch(mode, botId, color, tc)
+                        }
+                    )
+                }
+
+                composable("analysis") {
                     val analysisVm: AnalysisViewModel = viewModel(factory = AnalysisViewModel.Factory(app))
                     val uiState by analysisVm.uiState.collectAsStateWithLifecycle()
 
@@ -231,11 +317,64 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     )
                 }
 
-                composable(BottomTab.SETTINGS.route) {
+                composable("profile") {
+                    ProfileScreen(
+                        profile = profile,
+                        unlockedAwardIds = unlockedAwardIds,
+                        recentGames = recentGames,
+                        onUpdateDisplayName = { newName ->
+                            scope.launch { app.progressionRepository.updateDisplayName(newName) }
+                        },
+                        onReviewGame = ::openGameReview,
+                        onViewAllGames = { navigateTopLevel(BottomTab.REVIEW.route) },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable("settings") {
                     SettingsScreen(
                         settings = settings,
                         engineVersion = engineVersion,
                         onUpdateSettings = ::updateAppSettings
+                    )
+                }
+
+                composable(
+                    route = "puzzle_solve/{mode}/{puzzleId}",
+                    arguments = listOf(
+                        navArgument("mode") { type = NavType.StringType },
+                        navArgument("puzzleId") { type = NavType.StringType }
+                    )
+                ) { entry ->
+                    val mode = entry.arguments?.getString("mode") ?: "CURATED"
+                    val puzzleId = entry.arguments?.getString("puzzleId") ?: ""
+                    val queue = if (mode == "PERSONAL") personalPuzzles else app.puzzleEngine.curatedPuzzles
+                    val target = when (mode) {
+                        "DAILY" -> dailyPuzzle ?: queue.first()
+                        "PERSONAL" -> personalPuzzles.firstOrNull { it.id == puzzleId } ?: queue.first()
+                        else -> app.puzzleEngine.curatedPuzzles.firstOrNull { it.id == puzzleId } ?: queue.first()
+                    }
+                    PuzzleSolveScreen(
+                        app = app,
+                        initialPuzzle = target,
+                        puzzleQueue = queue,
+                        settings = settings,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = "lesson_play/{lessonId}",
+                    arguments = listOf(navArgument("lessonId") { type = NavType.StringType })
+                ) { entry ->
+                    val lessonId = entry.arguments?.getString("lessonId") ?: ""
+                    val lesson = remember(lessonId) { LessonCatalog.findById(lessonId) }
+                    LessonPlayScreen(
+                        app = app,
+                        lesson = lesson,
+                        settings = settings,
+                        onCompleted = { navController.popBackStack() },
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -280,6 +419,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                         onRefreshEvalBar = playVm::refreshEvalBar,
                         onExportPgn = playVm::exportCurrentPgn,
                         onUpdateSettings = ::updateAppSettings,
+                        onDismissGameOverModal = playVm::dismissGameOverModal,
                         onReviewGame = ::openGameReview,
                         onBack = { navController.popBackStack() }
                     )
@@ -318,7 +458,3 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         }
     }
 }
-
-@Composable
-private fun ScaffoldDefaultsInsets(): WindowInsets =
-    androidx.compose.material3.ScaffoldDefaults.contentWindowInsets

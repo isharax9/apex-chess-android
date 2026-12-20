@@ -75,4 +75,50 @@ object SanFormatter {
         }
         return result
     }
+
+    /**
+     * Converts ASCII SAN (`Nf3+`, `Qd8#`, `e8=Q+`) into Figurine Algebraic Notation (`♘f3+`, `♕d8#`, `e8=♕+`).
+     * Castling (`O-O`, `O-O-O`) and pawn moves remain clean and readable.
+     */
+    fun toFigurineSan(san: String, isWhiteMove: Boolean = true): String {
+        if (san.isEmpty() || san.startsWith("O-O")) return san
+        fun glyph(letter: Char): String = when (letter) {
+            'K' -> if (isWhiteMove) "♔" else "♚"
+            'Q' -> if (isWhiteMove) "♕" else "♛"
+            'R' -> if (isWhiteMove) "♖" else "♜"
+            'B' -> if (isWhiteMove) "♗" else "♝"
+            'N' -> if (isWhiteMove) "♘" else "♞"
+            else -> letter.toString()
+        }
+
+        val sb = StringBuilder(san.length + 2)
+        val first = san[0]
+        if (first in charArrayOf('K', 'Q', 'R', 'B', 'N')) {
+            sb.append(glyph(first))
+            var i = 1
+            while (i < san.length) {
+                val c = san[i]
+                if (c == '=' && i + 1 < san.length && san[i + 1] in charArrayOf('Q', 'R', 'B', 'N')) {
+                    sb.append('=').append(glyph(san[i + 1]))
+                    i += 2
+                } else {
+                    sb.append(c)
+                    i++
+                }
+            }
+        } else {
+            var i = 0
+            while (i < san.length) {
+                val c = san[i]
+                if (c == '=' && i + 1 < san.length && san[i + 1] in charArrayOf('Q', 'R', 'B', 'N')) {
+                    sb.append('=').append(glyph(san[i + 1]))
+                    i += 2
+                } else {
+                    sb.append(c)
+                    i++
+                }
+            }
+        }
+        return sb.toString()
+    }
 }

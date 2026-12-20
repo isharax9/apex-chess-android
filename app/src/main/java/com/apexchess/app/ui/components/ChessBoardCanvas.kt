@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.apexchess.app.core.chess.BoardState
 import com.apexchess.app.core.chess.ChessMove
+import com.apexchess.app.core.chess.GameOutcome
+import com.apexchess.app.core.chess.GameTermination
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.Piece
 import com.apexchess.app.core.chess.PieceColor
@@ -85,12 +87,14 @@ fun ChessBoardCanvas(
     showLegalMoves: Boolean = true,
     autoQueen: Boolean = false,
     hapticsEnabled: Boolean = true,
+    showMoveTrails: Boolean = true,
     cornerRadius: Dp = 0.dp,
     lastMoveFrom: Int? = null,
     lastMoveTo: Int? = null,
     hintSquare: Int? = null,
     arrows: List<BoardArrow> = emptyList(),
     badge: SquareBadge? = null,
+    kingOutcomeOverlay: GameOutcome? = null,
     allowedMoverColor: PieceColor? = null,
     onMoveSelected: (ChessMove) -> Unit,
     modifier: Modifier = Modifier
@@ -385,7 +389,7 @@ fun ChessBoardCanvas(
                 drawPiece(piece, topLeft, sqPx)
             }
 
-            // 5. Smoothly sliding animated piece (~165ms ease-out)
+            // 5. Smoothly sliding animated piece (~165ms ease-out) + subtle motion trail
             val aFrom = animatingFrom
             val aTo = animTo
             if (aFrom != null && aTo != null) {
@@ -398,6 +402,22 @@ fun ChessBoardCanvas(
                         x = startTl.x + (endTl.x - startTl.x) * t,
                         y = startTl.y + (endTl.y - startTl.y) * t
                     )
+                    if (showMoveTrails && t > 0.05f && t < 0.96f) {
+                        val startCenter = Offset(startTl.x + sqPx / 2f, startTl.y + sqPx / 2f)
+                        val curCenter = Offset(currentTl.x + sqPx / 2f, currentTl.y + sqPx / 2f)
+                        val fadeAlpha = (1f - t) * 0.42f
+                        drawLine(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color.Transparent, Color(0xFFECEBE8).copy(alpha = fadeAlpha)),
+                                start = startCenter,
+                                end = curCenter
+                            ),
+                            start = startCenter,
+                            end = curCenter,
+                            strokeWidth = sqPx * 0.34f,
+                            cap = StrokeCap.Round
+                        )
+                    }
                     drawPiece(movingPiece, currentTl, sqPx)
                 }
             }
@@ -410,6 +430,11 @@ fun ChessBoardCanvas(
             // 7. Move classification badge on destination square corner
             if (badge != null && moveAnimProgress.value >= 0.85f) {
                 drawClassificationBadge(badge, flipped, sqPx)
+            }
+
+            // 7b. Floating Winner / Checkmate king callout badges when a game finishes
+            if (kingOutcomeOverlay != null && kingOutcomeOverlay.isOver && moveAnimProgress.value >= 0.95f) {
+                drawKingOutcomeBadges(board, kingOutcomeOverlay, flipped, sqPx)
             }
 
             // 8. Lifted dragged piece (~1.22x scale, offset above thumb so destination stays visible)
@@ -567,4 +592,77 @@ private fun DrawScope.drawClassificationBadge(badge: SquareBadge, flipped: Boole
     }
     val textY = center.y - (paint.descent() + paint.ascent()) / 2f
     drawContext.canvas.nativeCanvas.drawText(badge.classification.symbol, center.x, textY, paint)
+}
+
+private fun DrawScope.drawKingOutcomeBadges(
+    board: BoardState,
+    outcome: GameOutcome,
+    flipped: Boolean,
+    sqPx: Float
+) {
+    val whiteKingSq = board.kingSquare(PieceColor.WHITE)
+    val blackKingSq = board.kingSquare(PieceColor.BLACK)
+
+    fun drawKingPill(sq: Int, label: String, symbol: String, bgArgb: Int, textArgb: Int) {
+        if (sq < 0) return
+        val tl = squareTopLeft(sq, flipped, sqPx)
+        val badgeRadius = sqPx * 0.21f
+        val cx = tl.x + sqPx - badgeRadius * 0.8f
+        val cy = tl.y + badgeRadius * 0.8f
+
+        // Corner circular icon badge on king square
+        drawCircle(color = Color(0xFFECEBE8), radius = badgeRadius * 1.12f, center = Offset(cx, cy))
+        drawCircle(color = Color(bgArgb), radius = badgeRadius, center = Offset(cx, cy))
+        val symPaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = textArgb
+            textSize = badgeRadius * 1.25f
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val symY = cy - (symPaint.descent() + symPaint.ascent()) / 2f
+        drawContext.canvas.nativeCanvas.drawText(symbol, cx, symY, symPaint)
+
+        // Floating pill label cleanly anchored above or below the king square without clipping board edges
+        val pillPaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = textArgb
+            textSize = sqPx * 0.23f
+            textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val textW = pillPaint.measureText(label)
+        val pillW = textW + sqPx * 0.34f
+        val pillH = sqPx * 0.38f
+        val pillX = (tl.x + sqPx / 2f - pillW / 2f).coerceIn(4f, size.width - pillW - 4f)
+        val pillY = if (tl.y > pillH + 6f) tl.y - pillH - 2f else tl.y + sqPx + 2f
+
+        val bgPaint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = bgArgb
+        }
+        val rect = android.graphics.RectF(pillX, pillY, pillX + pillW, pillY + pillH)
+        drawContext.canvas.nativeCanvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, bgPaint)
+        val labelY = rect.centerY() - (pillPaint.descent() + pillPaint.ascent()) / 2f
+        drawContext.canvas.nativeCanvas.drawText(label, rect.centerX(), labelY, pillPaint)
+    }
+
+    when (outcome.winner) {
+        PieceColor.WHITE -> {
+            drawKingPill(whiteKingSq, "Winner", "♛", 0xFF81B64C.toInt(), android.graphics.Color.WHITE)
+            val loserLabel = if (outcome.termination == GameTermination.CHECKMATE) "Checkmate" else "Defeat"
+            val loserSym = if (outcome.termination == GameTermination.CHECKMATE) "#" else "×"
+            drawKingPill(blackKingSq, loserLabel, loserSym, 0xFFCA3431.toInt(), android.graphics.Color.WHITE)
+        }
+        PieceColor.BLACK -> {
+            drawKingPill(blackKingSq, "Winner", "♛", 0xFF81B64C.toInt(), android.graphics.Color.WHITE)
+            val loserLabel = if (outcome.termination == GameTermination.CHECKMATE) "Checkmate" else "Defeat"
+            val loserSym = if (outcome.termination == GameTermination.CHECKMATE) "#" else "×"
+            drawKingPill(whiteKingSq, loserLabel, loserSym, 0xFFCA3431.toInt(), android.graphics.Color.WHITE)
+        }
+        null -> {
+            drawKingPill(whiteKingSq, "Draw", "½", 0xFF7D7B76.toInt(), android.graphics.Color.WHITE)
+            drawKingPill(blackKingSq, "Draw", "½", 0xFF7D7B76.toInt(), android.graphics.Color.WHITE)
+        }
+    }
 }

@@ -103,4 +103,13 @@ class ProgressionAndContentTest {
             }
         }
     }
+
+    @Test
+    fun figurineSan_formatsPiecesAndPromotionsCleanly() {
+        assertEquals("♘f3+", SanFormatter.toFigurineSan("Nf3+", isWhiteMove = true))
+        assertEquals("♛d8#", SanFormatter.toFigurineSan("Qd8#", isWhiteMove = false))
+        assertEquals("e8=♕+", SanFormatter.toFigurineSan("e8=Q+", isWhiteMove = true))
+        assertEquals("O-O", SanFormatter.toFigurineSan("O-O", isWhiteMove = true))
+        assertEquals("exd5", SanFormatter.toFigurineSan("exd5", isWhiteMove = true))
+    }
 }

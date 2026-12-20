@@ -25,8 +25,12 @@ import com.apexchess.app.domain.coach.BoardArrow
 import com.apexchess.app.domain.coach.CoachFeedback
 import com.apexchess.app.domain.coach.CoachHint
 import com.apexchess.app.domain.coach.HintLevel
+import com.apexchess.app.domain.progression.RatingCategory
+import com.apexchess.app.domain.review.MoveClassification
+import com.apexchess.app.domain.review.ReviewSpeed
 import com.apexchess.app.domain.review.WinProbability
 import com.apexchess.app.ui.audio.ChessSound
+import com.apexchess.app.ui.components.QuickReviewPreview
 import com.apexchess.app.ui.components.SquareBadge
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,12 +50,19 @@ enum class PlayMode(val label: String) {
     OTB("Pass & Play")
 }
 
-enum class TimeControl(val label: String, val initialMs: Long, val incrementMs: Long) {
-    UNLIMITED("Unlimited", 0L, 0L),
-    BLITZ_3_2("3 | 2", 3 * 60_000L, 2_000L),
-    BLITZ_5_0("5 min", 5 * 60_000L, 0L),
-    RAPID_10_0("10 min", 10 * 60_000L, 0L),
-    RAPID_15_10("15 | 10", 15 * 60_000L, 10_000L)
+enum class TimeControl(
+    val label: String,
+    val initialMs: Long,
+    val incrementMs: Long,
+    val ratingCategory: RatingCategory
+) {
+    UNLIMITED("Unlimited", 0L, 0L, RatingCategory.RAPID),
+    BULLET_1_0("1 min", 60_000L, 0L, RatingCategory.BULLET),
+    BULLET_2_1("2 | 1", 2 * 60_000L, 1_000L, RatingCategory.BULLET),
+    BLITZ_3_2("3 | 2", 3 * 60_000L, 2_000L, RatingCategory.BLITZ),
+    BLITZ_5_0("5 min", 5 * 60_000L, 0L, RatingCategory.BLITZ),
+    RAPID_10_0("10 min", 10 * 60_000L, 0L, RatingCategory.RAPID),
+    RAPID_15_10("15 | 10", 15 * 60_000L, 10_000L, RatingCategory.RAPID)
 }
 
 data class PlayUiState(
@@ -85,7 +96,10 @@ data class PlayUiState(
 
     val arrows: List<BoardArrow> = emptyList(),
     val squareBadge: SquareBadge? = null,
-    val followUpPreviewBoard: BoardState? = null
+    val followUpPreviewBoard: BoardState? = null,
+    val showGameOverModal: Boolean = false,
+    val eloDeltaLabel: String? = null,
+    val quickReview: QuickReviewPreview = QuickReviewPreview()
 ) {
     val liveBoard: BoardState get() = states.last()
     val displayedBoard: BoardState get() = followUpPreviewBoard ?: states[viewingPly.coerceIn(0, states.lastIndex)]
@@ -111,6 +125,7 @@ class PlayViewModel(
     private var botTurnJob: Job? = null
     private var clockJob: Job? = null
     private var followUpJob: Job? = null
+    private var quickReviewJob: Job? = null
     private var lastBotEpLoss: Double = 0.0
 
     // Cached pre-move eval for instant Coach feedback
@@ -129,6 +144,7 @@ class PlayViewModel(
         botTurnJob?.cancel()
         clockJob?.cancel()
         followUpJob?.cancel()
+        quickReviewJob?.cancel()
         lastBotEpLoss = 0.0
         preMoveEvalFen = null
 
@@ -575,9 +591,20 @@ class PlayViewModel(
         handleGameFinished(outcome)
     }
 
+    fun dismissGameOverModal() {
+        _uiState.update { it.copy(showGameOverModal = false) }
+    }
+
     private fun handleGameFinished(outcome: GameOutcome) {
         clockJob?.cancel()
         botTurnJob?.cancel()
+        quickReviewJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showGameOverModal = true,
+                quickReview = QuickReviewPreview(isLoading = it.moves.isNotEmpty())
+            )
+        }
         viewModelScope.launch {
             val prefs = app.settingsRepository.settings.first()
             app.soundPlayer.play(ChessSound.GAME_END, prefs.soundEnabled, prefs.hapticsEnabled)
@@ -630,7 +657,8 @@ class PlayViewModel(
                 )
             } else null
 
-            // Update bot win/loss & crown tier
+            // Update bot crowns + local Rapid/Blitz/Bullet Elo, Daily Streak & Awards
+            var eloDeltaText: String? = null
             if (state.mode != PlayMode.OTB) {
                 val playerWon = outcome.winner == state.playerColor
                 val isDraw = outcome.winner == null
@@ -641,6 +669,29 @@ class PlayViewModel(
                     else -> 3
                 }
                 app.gameRepository.recordBotMatchResult(state.bot.id, playerWon, isDraw, crownTier)
+                val delta = app.progressionRepository.recordGameCompleted(
+                    category = state.timeControl.ratingCategory,
+                    opponentElo = state.bot.elo,
+                    playerWon = playerWon,
+                    isDraw = isDraw,
+                    wasCheckmate = outcome.termination == GameTermination.CHECKMATE
+                )
+                val updatedProfile = app.progressionRepository.getOrCreateProfile()
+                val newRating = when (state.timeControl.ratingCategory) {
+                    RatingCategory.BULLET -> updatedProfile.bulletElo
+                    RatingCategory.BLITZ -> updatedProfile.blitzElo
+                    else -> updatedProfile.rapidElo
+                }
+                val sign = if (delta >= 0) "+" else ""
+                eloDeltaText = "${state.timeControl.ratingCategory.label} $newRating ($sign$delta)"
+            } else {
+                app.progressionRepository.recordGameCompleted(
+                    category = null,
+                    opponentElo = null,
+                    playerWon = outcome.winner != null,
+                    isDraw = outcome.winner == null,
+                    wasCheckmate = outcome.termination == GameTermination.CHECKMATE
+                )
             }
 
             val endQuip = if (state.mode != PlayMode.OTB) {
@@ -654,8 +705,77 @@ class PlayViewModel(
             _uiState.update {
                 it.copy(
                     savedGameId = savedId,
+                    eloDeltaLabel = eloDeltaText,
                     botQuip = endQuip ?: it.botQuip
                 )
+            }
+
+            // Launch instant on-device quick review pass for the Game Over modal preview
+            if (savedId != null && state.moves.isNotEmpty()) {
+                launchQuickReviewPreview(savedId, state.moves, outcome.pgnResult, state.playerColor, state.mode)
+            }
+        }
+    }
+
+    private fun launchQuickReviewPreview(
+        gameId: Long,
+        moves: List<ChessMove>,
+        resultPgn: String,
+        playerColor: PieceColor,
+        mode: PlayMode
+    ) {
+        quickReviewJob?.cancel()
+        quickReviewJob = viewModelScope.launch {
+            runCatching {
+                ensureEngineReady()
+                val report = app.reviewPipeline.reviewGame(
+                    moves = moves,
+                    resultPgn = resultPgn,
+                    speed = ReviewSpeed.FAST
+                )
+                app.gameRepository.saveReviewReport(gameId, report)
+
+                val focusColor = if (mode == PlayMode.OTB) PieceColor.WHITE else playerColor
+                val counts = if (focusColor == PieceColor.WHITE) report.whiteCounts else report.blackCounts
+                val acc = if (focusColor == PieceColor.WHITE) report.whiteAccuracy else report.blackAccuracy
+                app.progressionRepository.recordReviewAccuracy(acc)
+
+                val bestCount = (counts[MoveClassification.BEST] ?: 0) +
+                    (counts[MoveClassification.GREAT] ?: 0) +
+                    (counts[MoveClassification.BRILLIANT] ?: 0)
+                val excCount = counts[MoveClassification.EXCELLENT] ?: 0
+                val errCount = (counts[MoveClassification.MISTAKE] ?: 0) +
+                    (counts[MoveClassification.MISS] ?: 0) +
+                    (counts[MoveClassification.BLUNDER] ?: 0)
+
+                val takeaway = when {
+                    acc >= 90.0 -> "Clinical accuracy (${String.format("%.1f", acc)}%)! You controlled the key moments."
+                    errCount == 0 -> "Super clean game with zero major mistakes—strong tactical discipline!"
+                    errCount <= 2 -> "Solid play with $bestCount best moves. Check your $errCount key error${if (errCount == 1) "" else "s"} in Game Review!"
+                    else -> "Good battle! Review your $errCount turning points to sharpen your tactics."
+                }
+
+                _uiState.update {
+                    it.copy(
+                        quickReview = QuickReviewPreview(
+                            isLoading = false,
+                            bestCount = bestCount,
+                            excellentCount = excCount,
+                            errorCount = errCount,
+                            accuracyPercent = acc,
+                            coachTakeaway = takeaway
+                        )
+                    )
+                }
+            }.onFailure {
+                _uiState.update {
+                    it.copy(
+                        quickReview = QuickReviewPreview(
+                            isLoading = false,
+                            coachTakeaway = "Tap Game Review below for full move-by-move Stockfish analysis!"
+                        )
+                    )
+                }
             }
         }
     }
@@ -718,6 +838,7 @@ class PlayViewModel(
         botTurnJob?.cancel()
         clockJob?.cancel()
         followUpJob?.cancel()
+        quickReviewJob?.cancel()
         super.onCleared()
     }
 
