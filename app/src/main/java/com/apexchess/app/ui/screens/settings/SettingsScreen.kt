@@ -1,7 +1,10 @@
 package com.apexchess.app.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,9 +61,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.apexchess.app.BuildConfig
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.data.preferences.ApexAiProfile
 import com.apexchess.app.data.preferences.AppSettings
+import com.apexchess.app.ui.audio.ChessSound
 import com.apexchess.app.ui.audio.CoachVoiceOption
+import com.apexchess.app.ui.audio.HapticHardwareProfile
+import com.apexchess.app.ui.audio.HapticIntensity
+import com.apexchess.app.ui.audio.HapticSignature
+import com.apexchess.app.ui.audio.PieceHapticCatalog
+import com.apexchess.app.ui.audio.TtsEngineOption
 import com.apexchess.app.ui.components.CoachVoiceControls
 import com.apexchess.app.ui.components.DepthCard
 import com.apexchess.app.ui.components.LiquidGlassTopBar
@@ -73,8 +85,13 @@ import com.apexchess.app.ui.theme.ApexColors
 fun SettingsScreen(
     settings: AppSettings,
     engineVersion: String,
+    availableEngines: List<TtsEngineOption> = emptyList(),
+    activeEngineLabel: String = "Phone Built-in TTS",
     availableVoices: List<CoachVoiceOption> = emptyList(),
-    onTestVoice: (voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _ -> },
+    hapticHardwareProfile: HapticHardwareProfile? = null,
+    onTestVoice: (enginePackage: String, voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _, _ -> },
+    onPreviewPieceHaptic: (PieceType) -> Unit = {},
+    onPreviewEventHaptic: (HapticSignature, ChessSound) -> Unit = { _, _ -> },
     onOpenBoardAppearance: () -> Unit = {},
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onBack: () -> Unit = {}
@@ -200,31 +217,40 @@ fun SettingsScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Coach Voice",
+                                    text = "Inbuilt Phone Voice (TTS)",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = Color.White,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "Customize spoken coaching style, speed & pitch",
+                                    text = "Use your phone's natural voice for Coach & move announcements",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ApexColors.TextSecondary
                                 )
                             }
                         }
 
-                        ToggleRow("Spoken Coach Commentary", settings.coachVoiceEnabled) { v ->
+                        ToggleRow("Spoken Coach & Lesson Tips", settings.coachVoiceEnabled) { v ->
                             onUpdateSettings { it.copy(coachVoiceEnabled = v) }
+                        }
+                        ToggleRow("Announce Moves & Checkmates", settings.announceMovesEnabled) { v ->
+                            onUpdateSettings { it.copy(announceMovesEnabled = v) }
                         }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
 
                         CoachVoiceControls(
+                            selectedEngine = settings.coachVoiceEngine,
+                            activeEngineLabel = activeEngineLabel,
+                            availableEngines = availableEngines,
                             selectedPreset = settings.coachVoicePreset,
                             selectedVoiceName = settings.coachVoiceName,
                             speechRate = settings.coachVoiceRate,
                             speechPitch = settings.coachVoicePitch,
                             availableVoices = availableVoices,
+                            onSelectEngine = { enginePkg ->
+                                onUpdateSettings { it.copy(coachVoiceEngine = enginePkg, coachVoiceName = "") }
+                            },
                             onSelectPreset = { preset ->
                                 onUpdateSettings { it.withVoicePreset(preset) }
                             },
@@ -239,6 +265,7 @@ fun SettingsScreen(
                             },
                             onTestVoice = {
                                 onTestVoice(
+                                    settings.coachVoiceEngine,
                                     settings.coachVoiceName,
                                     settings.coachVoiceRate,
                                     settings.coachVoicePitch
@@ -249,14 +276,181 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Audio & Haptic Feedback
+            // 3. Sound & Piece-Signature Haptics Studio (Flagship LRA Hardware Tuning)
             item {
-                SectionCard(title = "Audio & Tactile Feedback") {
-                    ToggleRow("Chess Sound Effects", settings.soundEnabled) { v ->
-                        onUpdateSettings { it.copy(soundEnabled = v) }
-                    }
-                    ToggleRow("Haptic Feedback", settings.hapticsEnabled) { v ->
-                        onUpdateSettings { it.copy(hapticsEnabled = v) }
+                DepthCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp,
+                    accentGlow = ApexColors.GoldAccent
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ApexColors.GoldAccent.copy(alpha = 0.20f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Vibration,
+                                    contentDescription = null,
+                                    tint = ApexColors.GoldAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Sound & Piece Haptics Studio",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = hapticHardwareProfile?.summaryLabel
+                                        ?: "Unique tactile weight & 44.1 kHz wood acoustics per piece",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ApexColors.GoldAccent
+                                )
+                            }
+                        }
+
+                        ToggleRow("44.1 kHz Staunton Wood Sound", settings.soundEnabled) { v ->
+                            onUpdateSettings { it.copy(soundEnabled = v) }
+                        }
+                        ToggleRow("Piece-Signature Haptic Feedback", settings.hapticsEnabled) { v ->
+                            onUpdateSettings { it.copy(hapticsEnabled = v) }
+                        }
+
+                        if (settings.hapticsEnabled) {
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+
+                            Text(
+                                text = "Haptic Motor Strength",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ApexColors.TextSecondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                for (level in HapticIntensity.entries) {
+                                    val selected = settings.hapticIntensity == level
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(
+                                                if (selected) ApexColors.GoldAccent.copy(alpha = 0.18f)
+                                                else Color(0xFF1D1B19)
+                                            )
+                                            .border(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) ApexColors.GoldAccent else Color.White.copy(alpha = 0.08f),
+                                                shape = RoundedCornerShape(11.dp)
+                                            )
+                                            .clickable {
+                                                onUpdateSettings { it.copy(hapticIntensity = level) }
+                                                onPreviewPieceHaptic(PieceType.KNIGHT)
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = level.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) Color.White else ApexColors.TextPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Tap Any Piece or Event to Feel Its Signature",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ApexColors.TextSecondary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            // Row 1: All 6 Chess Pieces (Pawn -> King progressive tactile mass & rhythm)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val pieceChips = listOf(
+                                    PieceType.PAWN to "♙ Pawn",
+                                    PieceType.KNIGHT to "♘ Knight",
+                                    PieceType.BISHOP to "♗ Bishop",
+                                    PieceType.ROOK to "♖ Rook",
+                                    PieceType.QUEEN to "♕ Queen",
+                                    PieceType.KING to "♔ King"
+                                )
+                                for ((type, label) in pieceChips) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF1D1B19),
+                                        border = BorderStroke(1.dp, ApexColors.GoldAccent.copy(alpha = 0.38f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onPreviewPieceHaptic(type) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Row 2: Tactical Events (Capture, Castle, Promote, Check, Checkmate)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val eventChips = listOf(
+                                    Triple("⚔ Capture", PieceHapticCatalog.captureSignature(PieceType.QUEEN, PieceType.ROOK), ChessSound.CAPTURE),
+                                    Triple("♜ Castle", PieceHapticCatalog.castleSignature(false), ChessSound.CASTLE),
+                                    Triple("★ Promote", PieceHapticCatalog.promotionSignature(), ChessSound.PROMOTE),
+                                    Triple("⚡ Check", PieceHapticCatalog.checkSignature(), ChessSound.CHECK),
+                                    Triple("♛ Checkmate", PieceHapticCatalog.checkmateVictorySignature(), ChessSound.GAME_END)
+                                )
+                                for ((label, sig, snd) in eventChips) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = ApexColors.EmeraldPrimary.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, ApexColors.EmeraldPrimary.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onPreviewEventHaptic(sig, snd) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

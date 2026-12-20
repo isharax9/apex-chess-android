@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.apexchess.app.domain.review.ReviewSpeed
+import com.apexchess.app.ui.audio.HapticIntensity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -103,14 +104,14 @@ enum class CoachVoicePreset(
     val rate: Float,
     val pitch: Float
 ) {
-    WARM_MENTOR("Warm Mentor", "Friendly, encouraging pace", 1.00f, 0.96f),
-    CRISP_ANALYST("Crisp Analyst", "Brisk, clear tournament tempo", 1.14f, 1.04f),
-    CALM_MASTER("Calm Master", "Deep, relaxed grandmaster cadence", 0.90f, 0.86f),
-    ENERGETIC("Energetic Coach", "Upbeat & lively feedback", 1.12f, 1.12f);
+    NATURAL_PHONE("Phone Natural", "Pure inbuilt neural voice", 1.00f, 1.00f),
+    WARM_MENTOR("Warm Mentor", "Friendly, encouraging pace", 0.98f, 0.97f),
+    CRISP_ANALYST("Crisp Analyst", "Brisk tournament tempo", 1.12f, 1.02f),
+    CALM_MASTER("Calm Master", "Deep, relaxed GM cadence", 0.90f, 0.90f);
 
     companion object {
         fun fromNameOrDefault(name: String?): CoachVoicePreset =
-            entries.firstOrNull { it.name == name } ?: WARM_MENTOR
+            entries.firstOrNull { it.name == name } ?: NATURAL_PHONE
     }
 }
 
@@ -120,15 +121,18 @@ data class AppSettings(
     val showLegalMoves: Boolean = true,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val hapticIntensity: HapticIntensity = HapticIntensity.PRO_CRISP,
     val autoQueen: Boolean = false,
     val showEvalBarInBotGames: Boolean = false,
     val useFigurineNotation: Boolean = true,
     val showMoveTrails: Boolean = true,
-    val coachVoiceEnabled: Boolean = false,
-    val coachVoicePreset: CoachVoicePreset = CoachVoicePreset.WARM_MENTOR,
+    val coachVoiceEnabled: Boolean = true,
+    val announceMovesEnabled: Boolean = true,
+    val coachVoiceEngine: String = "",
+    val coachVoicePreset: CoachVoicePreset = CoachVoicePreset.NATURAL_PHONE,
     val coachVoiceName: String = "",
-    val coachVoiceRate: Float = CoachVoicePreset.WARM_MENTOR.rate,
-    val coachVoicePitch: Float = CoachVoicePreset.WARM_MENTOR.pitch,
+    val coachVoiceRate: Float = CoachVoicePreset.NATURAL_PHONE.rate,
+    val coachVoicePitch: Float = CoachVoicePreset.NATURAL_PHONE.pitch,
     val coachTeachLegalMoves: Boolean = true,
     val coachSuggestionArrows: Boolean = false,
     val coachThreatArrows: Boolean = true,
@@ -162,11 +166,14 @@ class SettingsRepository(private val context: Context) {
         val SHOW_LEGAL_MOVES = booleanPreferencesKey("show_legal_moves")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val HAPTIC_INTENSITY = stringPreferencesKey("haptic_intensity")
         val AUTO_QUEEN = booleanPreferencesKey("auto_queen")
         val SHOW_EVAL_BAR_BOT = booleanPreferencesKey("show_eval_bar_bot")
         val USE_FIGURINE_NOTATION = booleanPreferencesKey("use_figurine_notation")
         val SHOW_MOVE_TRAILS = booleanPreferencesKey("show_move_trails")
         val COACH_VOICE = booleanPreferencesKey("coach_voice")
+        val ANNOUNCE_MOVES = booleanPreferencesKey("announce_moves")
+        val COACH_VOICE_ENGINE = stringPreferencesKey("coach_voice_engine")
         val COACH_VOICE_PRESET = stringPreferencesKey("coach_voice_preset")
         val COACH_VOICE_NAME = stringPreferencesKey("coach_voice_name")
         val COACH_VOICE_RATE = floatPreferencesKey("coach_voice_rate")
@@ -194,11 +201,14 @@ class SettingsRepository(private val context: Context) {
             showLegalMoves = prefs[Keys.SHOW_LEGAL_MOVES] ?: true,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            hapticIntensity = HapticIntensity.fromNameOrDefault(prefs[Keys.HAPTIC_INTENSITY]),
             autoQueen = prefs[Keys.AUTO_QUEEN] ?: false,
             showEvalBarInBotGames = prefs[Keys.SHOW_EVAL_BAR_BOT] ?: false,
             useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
             showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
-            coachVoiceEnabled = prefs[Keys.COACH_VOICE] ?: false,
+            coachVoiceEnabled = prefs[Keys.COACH_VOICE] ?: true,
+            announceMovesEnabled = prefs[Keys.ANNOUNCE_MOVES] ?: true,
+            coachVoiceEngine = prefs[Keys.COACH_VOICE_ENGINE] ?: "",
             coachVoicePreset = voicePreset,
             coachVoiceName = prefs[Keys.COACH_VOICE_NAME] ?: "",
             coachVoiceRate = prefs[Keys.COACH_VOICE_RATE] ?: voicePreset.rate,
@@ -230,11 +240,14 @@ class SettingsRepository(private val context: Context) {
                 showLegalMoves = prefs[Keys.SHOW_LEGAL_MOVES] ?: true,
                 soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
                 hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+                hapticIntensity = HapticIntensity.fromNameOrDefault(prefs[Keys.HAPTIC_INTENSITY]),
                 autoQueen = prefs[Keys.AUTO_QUEEN] ?: false,
                 showEvalBarInBotGames = prefs[Keys.SHOW_EVAL_BAR_BOT] ?: false,
                 useFigurineNotation = prefs[Keys.USE_FIGURINE_NOTATION] ?: true,
                 showMoveTrails = prefs[Keys.SHOW_MOVE_TRAILS] ?: true,
-                coachVoiceEnabled = prefs[Keys.COACH_VOICE] ?: false,
+                coachVoiceEnabled = prefs[Keys.COACH_VOICE] ?: true,
+                announceMovesEnabled = prefs[Keys.ANNOUNCE_MOVES] ?: true,
+                coachVoiceEngine = prefs[Keys.COACH_VOICE_ENGINE] ?: "",
                 coachVoicePreset = currentVoicePreset,
                 coachVoiceName = prefs[Keys.COACH_VOICE_NAME] ?: "",
                 coachVoiceRate = prefs[Keys.COACH_VOICE_RATE] ?: currentVoicePreset.rate,
@@ -258,11 +271,14 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.SHOW_LEGAL_MOVES] = updated.showLegalMoves
             prefs[Keys.SOUND_ENABLED] = updated.soundEnabled
             prefs[Keys.HAPTICS_ENABLED] = updated.hapticsEnabled
+            prefs[Keys.HAPTIC_INTENSITY] = updated.hapticIntensity.name
             prefs[Keys.AUTO_QUEEN] = updated.autoQueen
             prefs[Keys.SHOW_EVAL_BAR_BOT] = updated.showEvalBarInBotGames
             prefs[Keys.USE_FIGURINE_NOTATION] = updated.useFigurineNotation
             prefs[Keys.SHOW_MOVE_TRAILS] = updated.showMoveTrails
             prefs[Keys.COACH_VOICE] = updated.coachVoiceEnabled
+            prefs[Keys.ANNOUNCE_MOVES] = updated.announceMovesEnabled
+            prefs[Keys.COACH_VOICE_ENGINE] = updated.coachVoiceEngine
             prefs[Keys.COACH_VOICE_PRESET] = updated.coachVoicePreset.name
             prefs[Keys.COACH_VOICE_NAME] = updated.coachVoiceName
             prefs[Keys.COACH_VOICE_RATE] = updated.coachVoiceRate.coerceIn(0.70f, 1.40f)

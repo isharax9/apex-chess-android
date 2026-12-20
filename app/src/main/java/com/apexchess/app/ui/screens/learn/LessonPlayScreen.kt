@@ -1,6 +1,5 @@
 package com.apexchess.app.ui.screens.learn
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -49,6 +48,7 @@ import com.apexchess.app.core.chess.ChessMove
 import com.apexchess.app.core.chess.FenCodec
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.domain.lessons.ChessLesson
 import com.apexchess.app.domain.lessons.LessonCatalog
@@ -69,7 +69,6 @@ fun LessonPlayScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val view = LocalView.current
 
     var stepIndex by remember(lesson.id) { mutableIntStateOf(0) }
     val step = lesson.steps[stepIndex.coerceIn(0, lesson.steps.lastIndex)]
@@ -80,21 +79,45 @@ fun LessonPlayScreen(
     var showHint by remember(lesson.id, stepIndex) { mutableStateOf(false) }
     var statusMessage by remember(lesson.id, stepIndex) { mutableStateOf(step.coachMessage) }
 
+    LaunchedEffect(lesson.id, stepIndex, settings.coachVoiceEnabled) {
+        if (settings.coachVoiceEnabled) {
+            app.coachVoiceSpeaker.speak(step.coachMessage, enabled = true)
+        }
+    }
+
     val progressFrac = (stepIndex + if (stepSolved) 1 else 0).toFloat() / lesson.steps.size.coerceAtLeast(1)
 
     fun onUserMove(move: ChessMove) {
         if (stepSolved) return
         val matched = step.acceptedMovesUci.any { it.equals(move.toUci(), ignoreCase = true) }
         if (matched) {
-            board = MoveGenerator.applyMove(board, move)
+            val boardBefore = board
+            val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+            val boardAfter = MoveGenerator.applyMove(boardBefore, move)
+            board = boardAfter
             lastMove = move
             stepSolved = true
             showHint = false
             statusMessage = step.successMessage
-            app.soundPlayer.play(ChessSound.PROMOTE, settings.soundEnabled, settings.hapticsEnabled)
-            if (settings.hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            app.soundPlayer.playMove(
+                pieceType = movingPiece,
+                move = move,
+                isCheck = MoveGenerator.isInCheck(boardAfter),
+                isGameOver = false,
+                soundEnabled = settings.soundEnabled,
+                hapticsEnabled = settings.hapticsEnabled,
+                hapticIntensity = settings.hapticIntensity
+            )
+            if (settings.coachVoiceEnabled) {
+                app.coachVoiceSpeaker.speak(step.successMessage, enabled = true)
+            }
         } else {
-            app.soundPlayer.play(ChessSound.ILLEGAL, settings.soundEnabled, settings.hapticsEnabled)
+            app.soundPlayer.play(
+                sound = ChessSound.ILLEGAL,
+                soundEnabled = settings.soundEnabled,
+                hapticsEnabled = settings.hapticsEnabled,
+                hapticIntensity = settings.hapticIntensity
+            )
             statusMessage = "Not quite that move! Re-read the Coach tip or tap Hint to see the arrow."
         }
     }
@@ -177,6 +200,7 @@ fun LessonPlayScreen(
                 showLegalMoves = settings.showLegalMoves,
                 autoQueen = false,
                 hapticsEnabled = settings.hapticsEnabled,
+                hapticIntensity = settings.hapticIntensity,
                 showMoveTrails = settings.showMoveTrails,
                 cornerRadius = 0.dp,
                 lastMoveFrom = lastMove?.from,

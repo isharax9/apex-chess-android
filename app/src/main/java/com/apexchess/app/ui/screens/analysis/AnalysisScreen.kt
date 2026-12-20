@@ -186,6 +186,7 @@ fun AnalysisScreen(
                     showLegalMoves = settings.showLegalMoves,
                     autoQueen = settings.autoQueen,
                     hapticsEnabled = settings.hapticsEnabled,
+                    hapticIntensity = settings.hapticIntensity,
                     cornerRadius = 0.dp,
                     lastMoveFrom = uiState.lastMove?.from,
                     lastMoveTo = uiState.lastMove?.to,

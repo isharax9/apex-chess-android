@@ -75,6 +75,7 @@ class ApexChessApplication : Application() {
             progressionRepository.getOrCreateProfile()
             val prefs = settingsRepository.settings.first()
             coachVoiceSpeaker.applyConfig(
+                enginePackage = prefs.coachVoiceEngine,
                 voiceName = prefs.coachVoiceName,
                 rate = prefs.coachVoiceRate,
                 pitch = prefs.coachVoicePitch

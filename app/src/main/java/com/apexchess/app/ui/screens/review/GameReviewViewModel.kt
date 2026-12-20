@@ -10,6 +10,7 @@ import com.apexchess.app.core.chess.FenCodec
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PgnCodec
 import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.core.engine.EngineState
 import com.apexchess.app.core.engine.SearchParams
@@ -25,6 +26,7 @@ import com.apexchess.app.domain.review.PlyReview
 import com.apexchess.app.domain.review.ReviewProgress
 import com.apexchess.app.domain.review.ReviewSpeed
 import com.apexchess.app.domain.review.WinProbability
+import com.apexchess.app.ui.audio.ChessSound
 import com.apexchess.app.ui.components.SquareBadge
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -220,12 +222,34 @@ class GameReviewViewModel(
         autoPlayJob?.cancel()
         previewJob?.cancel()
         val max = _uiState.value.report?.plies?.size ?: 0
+        val clamped = plyIndex.coerceIn(0, max)
         _uiState.update {
             it.copy(
-                selectedPlyIndex = plyIndex.coerceIn(0, max),
+                selectedPlyIndex = clamped,
                 isAutoPlaying = false,
                 previewBoard = null,
                 previewArrows = emptyList()
+            )
+        }
+        playReviewPlyHaptic(clamped)
+    }
+
+    private fun playReviewPlyHaptic(plyIndex: Int) {
+        val ply = _uiState.value.report?.plies?.getOrNull(plyIndex - 1) ?: return
+        viewModelScope.launch {
+            val prefs = app.settingsRepository.settings.first()
+            val boardBefore = FenCodec.parse(ply.fenBefore)
+            val move = MoveGenerator.findMoveByUci(boardBefore, ply.uciMove) ?: return@launch
+            val pieceType = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+            val boardAfter = FenCodec.parse(ply.fenAfter)
+            app.soundPlayer.playMove(
+                pieceType = pieceType,
+                move = move,
+                isCheck = MoveGenerator.isInCheck(boardAfter),
+                isGameOver = false,
+                soundEnabled = prefs.soundEnabled,
+                hapticsEnabled = prefs.hapticsEnabled,
+                hapticIntensity = prefs.hapticIntensity
             )
         }
     }
@@ -333,10 +357,23 @@ class GameReviewViewModel(
         if (drill.solved) return
 
         viewModelScope.launch {
+            val prefs = app.settingsRepository.settings.first()
             val boardBefore = FenCodec.parse(target.fenBefore)
+            val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
             val attemptedSan = SanFormatter.toSan(boardBefore, move)
+            val boardAfter = MoveGenerator.applyMove(boardBefore, move)
 
             if (target.bestMoveUci != null && move.toUci().equals(target.bestMoveUci, ignoreCase = true)) {
+                app.soundPlayer.playMove(
+                    pieceType = movingPiece,
+                    move = move,
+                    isCheck = MoveGenerator.isInCheck(boardAfter),
+                    isGameOver = true,
+                    isVictory = true,
+                    soundEnabled = prefs.soundEnabled,
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    hapticIntensity = prefs.hapticIntensity
+                )
                 _uiState.update {
                     it.copy(
                         retryDrill = drill.copy(
@@ -350,7 +387,6 @@ class GameReviewViewModel(
             }
 
             // Evaluate the user's alternative candidate move with Stockfish
-            val boardAfter = MoveGenerator.applyMove(boardBefore, move)
             val res = app.stockfishService.search(
                 SearchParams(fen = boardAfter.toFen(), depth = 12, moveTimeMs = 200L, multiPv = 1)
             )
@@ -366,6 +402,16 @@ class GameReviewViewModel(
 
             val loss = (epBefore - epAfterAttempt).coerceAtLeast(0.0)
             if (loss <= 0.035) {
+                app.soundPlayer.playMove(
+                    pieceType = movingPiece,
+                    move = move,
+                    isCheck = MoveGenerator.isInCheck(boardAfter),
+                    isGameOver = true,
+                    isVictory = true,
+                    soundEnabled = prefs.soundEnabled,
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    hapticIntensity = prefs.hapticIntensity
+                )
                 _uiState.update {
                     it.copy(
                         retryDrill = drill.copy(
@@ -376,6 +422,12 @@ class GameReviewViewModel(
                     )
                 }
             } else {
+                app.soundPlayer.play(
+                    sound = ChessSound.ILLEGAL,
+                    soundEnabled = prefs.soundEnabled,
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    hapticIntensity = prefs.hapticIntensity
+                )
                 _uiState.update {
                     it.copy(
                         retryDrill = drill.copy(

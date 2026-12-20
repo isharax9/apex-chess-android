@@ -12,6 +12,7 @@ import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.OpeningEntry
 import com.apexchess.app.core.chess.PgnCodec
 import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.core.engine.EngineScore
 import com.apexchess.app.core.engine.EngineState
@@ -31,6 +32,7 @@ import com.apexchess.app.domain.review.MoveClassification
 import com.apexchess.app.domain.review.ReviewSpeed
 import com.apexchess.app.domain.review.WinProbability
 import com.apexchess.app.ui.audio.ChessSound
+import com.apexchess.app.ui.audio.ChessSpeechFormatter
 import com.apexchess.app.ui.components.QuickReviewPreview
 import com.apexchess.app.ui.components.SquareBadge
 import kotlinx.coroutines.Job
@@ -316,7 +318,7 @@ class PlayViewModel(
             )
         }
 
-        playSoundForMove(move, boardAfter, outcome)
+        playSoundForMove(boardBefore, move, boardAfter, outcome, state.mode, state.playerColor)
 
         if (outcome.isOver) {
             handleGameFinished(outcome)
@@ -482,7 +484,7 @@ class PlayViewModel(
                 )
             }
 
-            playSoundForMove(botMove, boardAfterBot, outcome)
+            playSoundForMove(boardBeforeBot, botMove, boardAfterBot, outcome, snapshot.mode, snapshot.playerColor)
 
             if (outcome.isOver) {
                 handleGameFinished(outcome)
@@ -493,7 +495,7 @@ class PlayViewModel(
             // Pre-compute baseline evaluation for player's upcoming turn (for Eval Bar & instant Coach feedback)
             val prefs = app.settingsRepository.settings.first()
             if (replyComment != null && prefs.coachVoiceEnabled) {
-                app.coachVoiceSpeaker.speak(replyComment, true)
+                app.coachVoiceSpeaker.speak(replyComment, true, android.speech.tts.TextToSpeech.QUEUE_ADD)
             }
             if (snapshot.mode == PlayMode.COACH || prefs.showEvalBarInBotGames) {
                 val playerLine = preEvaluatePositionForCoach(boardAfterBot)
@@ -571,6 +573,10 @@ class PlayViewModel(
                     usedHintsOrTakebacks = true,
                     arrows = listOfNotNull(hint.arrow)
                 )
+            }
+            val prefs = app.settingsRepository.settings.first()
+            if (prefs.coachVoiceEnabled && state.mode == PlayMode.COACH) {
+                app.coachVoiceSpeaker.speak(hint.message, true)
             }
         }
     }
@@ -748,9 +754,36 @@ class PlayViewModel(
         }
         viewModelScope.launch {
             val prefs = app.settingsRepository.settings.first()
-            app.soundPlayer.play(ChessSound.GAME_END, prefs.soundEnabled, prefs.hapticsEnabled)
-
             val state = _uiState.value
+            val isVictory = when {
+                outcome.winner == null -> null
+                state.mode == PlayMode.OTB -> true
+                else -> outcome.winner == state.playerColor
+            }
+            // Only play standalone GAME_END sound/haptic for non-move terminations (resign/draw/timeout);
+            // checkmate & stalemate already fired their finale through playSoundForMove!
+            if (outcome.termination != GameTermination.CHECKMATE && outcome.termination != GameTermination.STALEMATE) {
+                val endSig = when (isVictory) {
+                    true -> com.apexchess.app.ui.audio.PieceHapticCatalog.checkmateVictorySignature()
+                    false -> com.apexchess.app.ui.audio.PieceHapticCatalog.defeatSignature()
+                    null -> com.apexchess.app.ui.audio.PieceHapticCatalog.drawSignature()
+                }
+                app.soundPlayer.previewEventSignature(
+                    signature = endSig,
+                    sound = ChessSound.GAME_END,
+                    soundEnabled = prefs.soundEnabled,
+                    hapticsEnabled = prefs.hapticsEnabled,
+                    hapticIntensity = prefs.hapticIntensity
+                )
+                if (prefs.announceMovesEnabled) {
+                    val spokenEnd = when (outcome.termination) {
+                        GameTermination.RESIGNED -> if (isVictory == true) "Opponent resigned. You win!" else "Game resigned."
+                        GameTermination.TIMEOUT -> if (outcome.winner == PieceColor.WHITE) "Time out. White wins." else "Time out. Black wins."
+                        else -> "Game drawn."
+                    }
+                    app.coachVoiceSpeaker.speakRaw(spokenEnd, true)
+                }
+            }
             val whiteName = when {
                 state.mode == PlayMode.OTB -> "White"
                 state.playerColor == PieceColor.WHITE -> "You"
@@ -959,18 +992,46 @@ class PlayViewModel(
         }
     }
 
-    private fun playSoundForMove(move: ChessMove, boardAfter: BoardState, outcome: GameOutcome) {
+    private fun playSoundForMove(
+        boardBefore: BoardState,
+        move: ChessMove,
+        boardAfter: BoardState,
+        outcome: GameOutcome,
+        mode: PlayMode,
+        playerColor: PieceColor
+    ) {
         viewModelScope.launch {
             val prefs = app.settingsRepository.settings.first()
-            val sound = when {
-                outcome.isOver -> ChessSound.GAME_END
-                MoveGenerator.isInCheck(boardAfter) -> ChessSound.CHECK
-                move.promotion != null -> ChessSound.PROMOTE
-                move.isCastle -> ChessSound.CASTLE
-                move.isCapture -> ChessSound.CAPTURE
-                else -> ChessSound.MOVE
+            val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+            val isCheck = MoveGenerator.isInCheck(boardAfter)
+            val isVictory = if (outcome.isOver) {
+                when {
+                    outcome.winner == null -> null
+                    mode == PlayMode.OTB -> true
+                    else -> outcome.winner == playerColor
+                }
+            } else null
+
+            app.soundPlayer.playMove(
+                pieceType = movingPiece,
+                move = move,
+                isCheck = isCheck,
+                isGameOver = outcome.isOver,
+                isVictory = isVictory,
+                soundEnabled = prefs.soundEnabled,
+                hapticsEnabled = prefs.hapticsEnabled,
+                hapticIntensity = prefs.hapticIntensity
+            )
+
+            if (prefs.announceMovesEnabled) {
+                val spoken = ChessSpeechFormatter.formatMoveAnnouncement(
+                    boardBefore = boardBefore,
+                    move = move,
+                    boardAfter = boardAfter,
+                    outcome = outcome
+                )
+                app.coachVoiceSpeaker.speakRaw(spoken, enabled = true)
             }
-            app.soundPlayer.play(sound, prefs.soundEnabled, prefs.hapticsEnabled)
         }
     }
 

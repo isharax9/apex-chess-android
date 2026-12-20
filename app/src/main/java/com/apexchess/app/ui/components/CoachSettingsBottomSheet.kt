@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.ui.audio.CoachVoiceOption
+import com.apexchess.app.ui.audio.TtsEngineOption
 import com.apexchess.app.ui.theme.ApexColors
 
 /**
@@ -47,14 +48,18 @@ import com.apexchess.app.ui.theme.ApexColors
 @Composable
 fun CoachSettingsBottomSheet(
     settings: AppSettings,
+    availableEngines: List<TtsEngineOption> = emptyList(),
+    activeEngineLabel: String = "Phone Built-in TTS",
     availableVoices: List<CoachVoiceOption> = emptyList(),
-    onTestVoice: (voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _ -> },
+    onTestVoice: (enginePackage: String, voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _, _ -> },
     onSave: ((AppSettings) -> AppSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var voice by remember(settings.coachVoiceEnabled) { mutableStateOf(settings.coachVoiceEnabled) }
+    var announceMoves by remember(settings.announceMovesEnabled) { mutableStateOf(settings.announceMovesEnabled) }
+    var voiceEngine by remember(settings.coachVoiceEngine) { mutableStateOf(settings.coachVoiceEngine) }
     var voicePreset by remember(settings.coachVoicePreset) { mutableStateOf(settings.coachVoicePreset) }
     var voiceName by remember(settings.coachVoiceName) { mutableStateOf(settings.coachVoiceName) }
     var voiceRate by remember(settings.coachVoiceRate) { mutableFloatStateOf(settings.coachVoiceRate) }
@@ -89,20 +94,29 @@ fun CoachSettingsBottomSheet(
             )
             Spacer(Modifier.height(2.dp))
 
-            CoachToggleRow("Voice", "Spoken on-device Coach commentary", voice) { voice = it }
+            CoachToggleRow("Coach Voice (Inbuilt TTS)", "Spoken on-device Coach commentary", voice) { voice = it }
+            CoachToggleRow("Announce Moves", "Call out piece moves, checks & checkmate", announceMoves) { announceMoves = it }
 
             AnimatedVisibility(
-                visible = voice,
+                visible = voice || announceMoves,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CoachVoiceControls(
+                        selectedEngine = voiceEngine,
+                        activeEngineLabel = activeEngineLabel,
+                        availableEngines = availableEngines,
                         selectedPreset = voicePreset,
                         selectedVoiceName = voiceName,
                         speechRate = voiceRate,
                         speechPitch = voicePitch,
                         availableVoices = availableVoices,
+                        onSelectEngine = { eng ->
+                            voiceEngine = eng
+                            voiceName = ""
+                            onSave { it.copy(coachVoiceEngine = eng, coachVoiceName = "") }
+                        },
                         onSelectPreset = { preset ->
                             voicePreset = preset
                             voiceRate = preset.rate
@@ -111,7 +125,7 @@ fun CoachSettingsBottomSheet(
                         onSelectVoiceName = { voiceName = it },
                         onRateChange = { voiceRate = it },
                         onPitchChange = { voicePitch = it },
-                        onTestVoice = { onTestVoice(voiceName, voiceRate, voicePitch) },
+                        onTestVoice = { onTestVoice(voiceEngine, voiceName, voiceRate, voicePitch) },
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
@@ -131,6 +145,8 @@ fun CoachSettingsBottomSheet(
                     onSave {
                         it.copy(
                             coachVoiceEnabled = voice,
+                            announceMovesEnabled = announceMoves,
+                            coachVoiceEngine = voiceEngine,
                             coachVoicePreset = voicePreset,
                             coachVoiceName = voiceName,
                             coachVoiceRate = voiceRate,

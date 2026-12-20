@@ -3,6 +3,13 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Required on Android 11+ (API 30-37) to discover inbuilt Samsung/Google TTS engines & voice packs -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ApexChessApplication"
         android:allowBackup="true"

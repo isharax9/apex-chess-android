@@ -117,9 +117,10 @@ private fun ApexChessRoot(app: ApexChessApplication) {
         personalPuzzles = app.puzzleEngine.buildPersonalPuzzles(plies)
     }
 
-    // Keep Coach TTS voice settings in sync whenever saved preferences load or change
-    LaunchedEffect(settings.coachVoiceName, settings.coachVoiceRate, settings.coachVoicePitch) {
+    // Keep Inbuilt Phone TTS voice settings in sync whenever saved preferences load or change
+    LaunchedEffect(settings.coachVoiceEngine, settings.coachVoiceName, settings.coachVoiceRate, settings.coachVoicePitch) {
         app.coachVoiceSpeaker.applyConfig(
+            enginePackage = settings.coachVoiceEngine,
             voiceName = settings.coachVoiceName,
             rate = settings.coachVoiceRate,
             pitch = settings.coachVoicePitch
@@ -127,13 +128,14 @@ private fun ApexChessRoot(app: ApexChessApplication) {
     }
 
     val engineVersion = remember(engineState) { app.stockfishService.engineVersion() }
+    val availableEngines by app.coachVoiceSpeaker.availableEngines.collectAsStateWithLifecycle()
+    val activeEngineLabel by app.coachVoiceSpeaker.activeEngineLabel.collectAsStateWithLifecycle()
+    val availableVoices by app.coachVoiceSpeaker.availableVoices.collectAsStateWithLifecycle()
+    val hapticHardwareProfile = remember { app.soundPlayer.haptics.hardwareProfile }
 
     val navBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
     val showBottomBar = LiquidNavTab.entries.any { it.route == currentRoute }
-    val availableVoices = remember(currentRoute, settings.coachVoiceEnabled) {
-        app.coachVoiceSpeaker.availableEnglishVoices()
-    }
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -185,6 +187,7 @@ private fun ApexChessRoot(app: ApexChessApplication) {
             app.settingsRepository.update(transform)
             val updated = transform(settings)
             app.coachVoiceSpeaker.applyConfig(
+                enginePackage = updated.coachVoiceEngine,
                 voiceName = updated.coachVoiceName,
                 rate = updated.coachVoiceRate,
                 pitch = updated.coachVoicePitch
@@ -463,9 +466,29 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                 SettingsScreen(
                     settings = settings,
                     engineVersion = engineVersion,
+                    availableEngines = availableEngines,
+                    activeEngineLabel = activeEngineLabel,
                     availableVoices = availableVoices,
-                    onTestVoice = { voiceName, rate, pitch ->
-                        app.coachVoiceSpeaker.testVoice(voiceName, rate, pitch)
+                    hapticHardwareProfile = hapticHardwareProfile,
+                    onTestVoice = { enginePkg, voiceName, rate, pitch ->
+                        app.coachVoiceSpeaker.testVoice(enginePkg, voiceName, rate, pitch)
+                    },
+                    onPreviewPieceHaptic = { pieceType ->
+                        app.soundPlayer.previewPieceSignature(
+                            pieceType = pieceType,
+                            soundEnabled = settings.soundEnabled,
+                            hapticsEnabled = settings.hapticsEnabled,
+                            hapticIntensity = settings.hapticIntensity
+                        )
+                    },
+                    onPreviewEventHaptic = { sig, snd ->
+                        app.soundPlayer.previewEventSignature(
+                            signature = sig,
+                            sound = snd,
+                            soundEnabled = settings.soundEnabled,
+                            hapticsEnabled = settings.hapticsEnabled,
+                            hapticIntensity = settings.hapticIntensity
+                        )
                     },
                     onOpenBoardAppearance = { navController.navigate("board_appearance") },
                     onUpdateSettings = ::updateAppSettings,
@@ -530,9 +553,11 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     settings = settings,
                     userAvatarPath = settings.userAvatarPath,
                     userInitials = profile.avatarInitials,
+                    availableEngines = availableEngines,
+                    activeEngineLabel = activeEngineLabel,
                     availableVoices = availableVoices,
-                    onTestVoice = { voiceName, rate, pitch ->
-                        app.coachVoiceSpeaker.testVoice(voiceName, rate, pitch)
+                    onTestVoice = { enginePkg, voiceName, rate, pitch ->
+                        app.coachVoiceSpeaker.testVoice(enginePkg, voiceName, rate, pitch)
                     },
                     onMove = playVm::onPlayerMove,
                     onHint = playVm::requestHint,
@@ -587,9 +612,11 @@ private fun ApexChessRoot(app: ApexChessApplication) {
                     settings = settings,
                     userAvatarPath = settings.userAvatarPath,
                     userInitials = profile.avatarInitials,
+                    availableEngines = availableEngines,
+                    activeEngineLabel = activeEngineLabel,
                     availableVoices = availableVoices,
-                    onTestVoice = { voiceName, rate, pitch ->
-                        app.coachVoiceSpeaker.testVoice(voiceName, rate, pitch)
+                    onTestVoice = { enginePkg, voiceName, rate, pitch ->
+                        app.coachVoiceSpeaker.testVoice(enginePkg, voiceName, rate, pitch)
                     },
                     onMove = playVm::onPlayerMove,
                     onHint = playVm::requestHint,

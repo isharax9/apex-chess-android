@@ -1,6 +1,5 @@
 package com.apexchess.app.ui.components
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -43,10 +42,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.apexchess.app.ApexChessApplication
 import com.apexchess.app.core.chess.BoardState
 import com.apexchess.app.core.chess.ChessMove
 import com.apexchess.app.core.chess.GameOutcome
@@ -60,6 +60,7 @@ import com.apexchess.app.data.preferences.BoardPalette
 import com.apexchess.app.domain.coach.ArrowStyle
 import com.apexchess.app.domain.coach.BoardArrow
 import com.apexchess.app.domain.review.MoveClassification
+import com.apexchess.app.ui.audio.HapticIntensity
 import com.apexchess.app.ui.components.ChessPieceRenderer.drawPiece
 import com.apexchess.app.ui.theme.ApexColors
 import kotlin.math.atan2
@@ -89,6 +90,7 @@ fun ChessBoardCanvas(
     showLegalMoves: Boolean = true,
     autoQueen: Boolean = false,
     hapticsEnabled: Boolean = true,
+    hapticIntensity: HapticIntensity = HapticIntensity.PRO_CRISP,
     showMoveTrails: Boolean = true,
     cornerRadius: Dp = 0.dp,
     lastMoveFrom: Int? = null,
@@ -101,7 +103,10 @@ fun ChessBoardCanvas(
     onMoveSelected: (ChessMove) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val view = LocalView.current
+    val context = LocalContext.current
+    val soundPlayer = remember(context) {
+        (context.applicationContext as? ApexChessApplication)?.soundPlayer
+    }
 
     var selectedSquare by remember(board.zobristHash) { mutableStateOf<Int?>(null) }
     var draggingSquare by remember(board.zobristHash) { mutableStateOf<Int?>(null) }
@@ -222,7 +227,7 @@ fun ChessBoardCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen, hapticsEnabled) {
+                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen, hapticsEnabled, hapticIntensity) {
                     detectTapGestures { offset ->
                         if (!canControlSide()) return@detectTapGestures
                         val tappedSq = offsetToSquare(offset, size.width.toFloat()) ?: return@detectTapGestures
@@ -238,14 +243,14 @@ fun ChessBoardCanvas(
                         if (piece != null && piece.color == board.sideToMove) {
                             selectedSquare = if (currentSel == tappedSq) null else tappedSq
                             if (hapticsEnabled && selectedSquare != null) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                soundPlayer?.playPickup(piece.type, true, hapticIntensity)
                             }
                         } else {
                             selectedSquare = null
                         }
                     }
                 }
-                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen, hapticsEnabled) {
+                .pointerInput(board.zobristHash, flipped, interactive, allowedMoverColor, autoQueen, hapticsEnabled, hapticIntensity) {
                     detectDragGestures(
                         onDragStart = { startOffset ->
                             if (!canControlSide()) return@detectDragGestures
@@ -257,12 +262,13 @@ fun ChessBoardCanvas(
                                 dragPointerOffset = startOffset
                                 dragHoverSquare = sq
                                 if (hapticsEnabled) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    soundPlayer?.playPickup(piece.type, true, hapticIntensity)
                                 }
                             }
                         },
                         onDrag = { change, dragAmount ->
-                            if (draggingSquare != null) {
+                            val originSq = draggingSquare
+                            if (originSq != null) {
                                 change.consume()
                                 dragPointerOffset += dragAmount
                                 // Resolve destination from the visual lifted square slightly above thumb
@@ -271,7 +277,20 @@ fun ChessBoardCanvas(
                                     dragPointerOffset.x,
                                     (dragPointerOffset.y - sqSize * 0.45f).coerceIn(0f, size.height.toFloat() - 1f)
                                 )
-                                dragHoverSquare = offsetToSquare(visualTargetOffset, size.width.toFloat())
+                                val newHover = offsetToSquare(visualTargetOffset, size.width.toFloat())
+                                if (newHover != dragHoverSquare) {
+                                    dragHoverSquare = newHover
+                                    if (hapticsEnabled && newHover != null && newHover != originSq) {
+                                        val legalMatch = legalMoves.firstOrNull { it.from == originSq && it.to == newHover }
+                                        val isCap = legalMatch?.isCapture == true
+                                        soundPlayer?.playDragHover(
+                                            isCaptureTarget = isCap,
+                                            isLegalTarget = legalMatch != null,
+                                            hapticsEnabled = true,
+                                            hapticIntensity = hapticIntensity
+                                        )
+                                    }
+                                }
                             }
                         },
                         onDragEnd = {

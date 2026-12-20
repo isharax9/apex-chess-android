@@ -203,10 +203,13 @@ fun GameOptionsBottomSheet(
             SheetToggleRow("Move Coordinates", settings.showCoordinates) { v ->
                 onUpdateSettings { it.copy(showCoordinates = v) }
             }
-            SheetToggleRow("Sound Effects", settings.soundEnabled) { v ->
+            SheetToggleRow("Spoken Move Announcements (TTS)", settings.announceMovesEnabled) { v ->
+                onUpdateSettings { it.copy(announceMovesEnabled = v) }
+            }
+            SheetToggleRow("Sound Effects (44.1 kHz Wood)", settings.soundEnabled) { v ->
                 onUpdateSettings { it.copy(soundEnabled = v) }
             }
-            SheetToggleRow("Haptic Feedback", settings.hapticsEnabled) { v ->
+            SheetToggleRow("Piece-Signature Haptics", settings.hapticsEnabled) { v ->
                 onUpdateSettings { it.copy(hapticsEnabled = v) }
             }
 

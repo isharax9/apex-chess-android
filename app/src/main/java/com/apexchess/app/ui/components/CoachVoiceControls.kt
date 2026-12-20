@@ -1,5 +1,6 @@
 package com.apexchess.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.SettingsVoice
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -31,28 +34,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.apexchess.app.data.preferences.CoachVoicePreset
 import com.apexchess.app.ui.audio.CoachVoiceOption
+import com.apexchess.app.ui.audio.CoachVoiceSpeaker
+import com.apexchess.app.ui.audio.TtsEngineOption
 import com.apexchess.app.ui.theme.ApexColors
 import java.util.Locale
 
 /**
- * Reusable Coach Voice customization panel shared by SettingsScreen and CoachSettingsBottomSheet:
- * - 4 curated voice personality presets (Warm Mentor, Crisp Analyst, Calm Master, Energetic Coach)
- * - Offline device English TTS voice selector
+ * Reusable Native Mobile TTS & Voice Customization Panel shared by SettingsScreen and CoachSettingsBottomSheet:
+ * - Active Inbuilt Phone TTS Engine selector (e.g. Samsung TTS / Google Speech / Phone Default)
+ * - 4 curated voice style presets (Phone Natural, Warm Mentor, Crisp Analyst, Calm Master)
+ * - Live-discovered offline neural/HD device voices with direct link to system TTS voice packs
  * - Fine-tune Speed (0.75x–1.35x) & Pitch (0.75x–1.30x) sliders
- * - Instant "Test Coach Voice" audio preview button
+ * - Instant "Test Phone Voice" audio preview CTA
  */
 @Composable
 fun CoachVoiceControls(
+    selectedEngine: String,
+    activeEngineLabel: String,
+    availableEngines: List<TtsEngineOption>,
     selectedPreset: CoachVoicePreset,
     selectedVoiceName: String,
     speechRate: Float,
     speechPitch: Float,
     availableVoices: List<CoachVoiceOption>,
+    onSelectEngine: (String) -> Unit,
     onSelectPreset: (CoachVoicePreset) -> Unit,
     onSelectVoiceName: (String) -> Unit,
     onRateChange: (Float) -> Unit,
@@ -60,13 +71,86 @@ fun CoachVoiceControls(
     onTestVoice: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Voice Personality Presets (2 x 2 grid)
+        // 0. Inbuilt Mobile TTS Engine Selector (Samsung TTS, Google Speech, etc.)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhoneAndroid,
+                        contentDescription = null,
+                        tint = ApexColors.EmeraldPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Phone TTS Engine",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ApexColors.TextSecondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = ApexColors.EmeraldPrimary.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "$activeEngineLabel · Active",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ApexColors.EmeraldPrimary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            if (availableEngines.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (eng in availableEngines) {
+                        val active = selectedEngine == eng.packageName
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) ApexColors.EmeraldPrimary.copy(alpha = 0.22f) else Color(0xFF1D1B19),
+                            border = BorderStroke(
+                                width = if (active) 1.5.dp else 1.dp,
+                                color = if (active) ApexColors.EmeraldPrimary else Color.White.copy(alpha = 0.09f)
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectEngine(eng.packageName) }
+                        ) {
+                            Text(
+                                text = eng.displayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) Color.White else ApexColors.TextSecondary,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Voice Style Presets (2 x 2 grid)
         Text(
-            text = "Voice Style",
+            text = "Voice Tone & Pace",
             style = MaterialTheme.typography.labelLarge,
             color = ApexColors.TextSecondary,
             fontWeight = FontWeight.Bold
@@ -118,25 +202,52 @@ fun CoachVoiceControls(
             }
         }
 
-        // 2. Installed Offline Device Voices (Horizontal Scroll Pills)
+        // 2. Installed Offline / Neural Device Voices (Horizontal Scroll Pills)
         if (availableVoices.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.RecordVoiceOver,
-                        contentDescription = null,
-                        tint = ApexColors.SkyGreat,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Offline Device Voice",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ApexColors.TextSecondary,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = ApexColors.SkyGreat,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Inbuilt Device Voices (${availableVoices.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ApexColors.TextSecondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { CoachVoiceSpeaker.openSystemTtsSettings(context) }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SettingsVoice,
+                            contentDescription = "System TTS Settings",
+                            tint = ApexColors.SkyGreat,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Phone Voices",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ApexColors.SkyGreat,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier
@@ -149,7 +260,7 @@ fun CoachVoiceControls(
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (active) ApexColors.SkyGreat.copy(alpha = 0.22f) else Color(0xFF1D1B19),
-                            border = androidx.compose.foundation.BorderStroke(
+                            border = BorderStroke(
                                 width = if (active) 1.5.dp else 1.dp,
                                 color = if (active) ApexColors.SkyGreat else Color.White.copy(alpha = 0.09f)
                             ),
@@ -251,13 +362,13 @@ fun CoachVoiceControls(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = "Test Voice",
+                    contentDescription = "Test Phone Voice",
                     tint = ApexColors.EmeraldPrimary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Test Coach Voice",
+                    text = "Test Phone Voice",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White,
                     fontWeight = FontWeight.Bold

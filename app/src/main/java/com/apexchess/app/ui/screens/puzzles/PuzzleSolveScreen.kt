@@ -1,6 +1,5 @@
 package com.apexchess.app.ui.screens.puzzles
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -50,6 +48,7 @@ import com.apexchess.app.core.chess.ChessMove
 import com.apexchess.app.core.chess.FenCodec
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.PieceColor
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.core.engine.EngineState
 import com.apexchess.app.data.preferences.AppSettings
@@ -59,6 +58,7 @@ import com.apexchess.app.domain.puzzles.ChessPuzzle
 import com.apexchess.app.domain.puzzles.PuzzleMoveVerdict
 import com.apexchess.app.domain.puzzles.PuzzleSource
 import com.apexchess.app.ui.audio.ChessSound
+import com.apexchess.app.ui.audio.ChessSpeechFormatter
 import com.apexchess.app.ui.components.ChessBoardCanvas
 import com.apexchess.app.ui.theme.ApexColors
 import com.apexchess.app.ui.theme.ApexTextStyles
@@ -77,7 +77,6 @@ fun PuzzleSolveScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val view = LocalView.current
 
     var currentPuzzle by remember(initialPuzzle.id) { mutableStateOf(initialPuzzle) }
     var board by remember(currentPuzzle.id) { mutableStateOf(FenCodec.parse(currentPuzzle.fen)) }
@@ -133,13 +132,30 @@ fun PuzzleSolveScreen(
 
             when (verdict) {
                 PuzzleMoveVerdict.SOLVED -> {
-                    val san = SanFormatter.toSan(board, move)
-                    board = MoveGenerator.applyMove(board, move)
+                    val boardBefore = board
+                    val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+                    val san = SanFormatter.toSan(boardBefore, move)
+                    val boardAfter = MoveGenerator.applyMove(boardBefore, move)
+                    board = boardAfter
                     lastMove = move
                     solved = true
                     showHintArrow = false
-                    app.soundPlayer.play(ChessSound.PROMOTE, settings.soundEnabled, settings.hapticsEnabled)
-                    if (settings.hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    app.soundPlayer.playMove(
+                        pieceType = movingPiece,
+                        move = move,
+                        isCheck = MoveGenerator.isInCheck(boardAfter),
+                        isGameOver = true,
+                        isVictory = true,
+                        soundEnabled = settings.soundEnabled,
+                        hapticsEnabled = settings.hapticsEnabled,
+                        hapticIntensity = settings.hapticIntensity
+                    )
+                    if (settings.announceMovesEnabled || settings.coachVoiceEnabled) {
+                        val moveSpoken = ChessSpeechFormatter.formatMoveAnnouncement(
+                            boardBefore, move, boardAfter, MoveGenerator.evaluateOutcome(boardAfter)
+                        )
+                        app.coachVoiceSpeaker.speakRaw("$moveSpoken. Puzzle solved!", true)
+                    }
                     val delta = app.progressionRepository.recordPuzzleResult(
                         puzzleId = currentPuzzle.id,
                         puzzleRating = currentPuzzle.rating,
@@ -152,11 +168,28 @@ fun PuzzleSolveScreen(
                 }
 
                 PuzzleMoveVerdict.CORRECT_STEP -> {
-                    val san = SanFormatter.toSan(board, move)
-                    board = MoveGenerator.applyMove(board, move)
+                    val boardBefore = board
+                    val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+                    val san = SanFormatter.toSan(boardBefore, move)
+                    val boardAfter = MoveGenerator.applyMove(boardBefore, move)
+                    board = boardAfter
                     lastMove = move
                     showHintArrow = false
-                    app.soundPlayer.play(ChessSound.MOVE, settings.soundEnabled, settings.hapticsEnabled)
+                    app.soundPlayer.playMove(
+                        pieceType = movingPiece,
+                        move = move,
+                        isCheck = MoveGenerator.isInCheck(boardAfter),
+                        isGameOver = false,
+                        soundEnabled = settings.soundEnabled,
+                        hapticsEnabled = settings.hapticsEnabled,
+                        hapticIntensity = settings.hapticIntensity
+                    )
+                    if (settings.announceMovesEnabled) {
+                        val moveSpoken = ChessSpeechFormatter.formatMoveAnnouncement(
+                            boardBefore, move, boardAfter, MoveGenerator.evaluateOutcome(boardAfter)
+                        )
+                        app.coachVoiceSpeaker.speakRaw(moveSpoken, true)
+                    }
                     feedbackText = "Great move ($san)! Keep going..."
                     stepIndex += 1
 
@@ -165,18 +198,33 @@ fun PuzzleSolveScreen(
                     val replyUci = currentPuzzle.solutionUci.getOrNull(stepIndex)
                     val replyMove = replyUci?.let { MoveGenerator.findMoveByUci(board, it) }
                     if (replyMove != null) {
-                        board = MoveGenerator.applyMove(board, replyMove)
+                        val replyBefore = board
+                        val replyPiece = replyBefore.pieceAt(replyMove.from)?.type ?: PieceType.PAWN
+                        val replyAfter = MoveGenerator.applyMove(replyBefore, replyMove)
+                        board = replyAfter
                         lastMove = replyMove
                         stepIndex += 1
-                        app.soundPlayer.play(ChessSound.MOVE, settings.soundEnabled, settings.hapticsEnabled)
+                        app.soundPlayer.playMove(
+                            pieceType = replyPiece,
+                            move = replyMove,
+                            isCheck = MoveGenerator.isInCheck(replyAfter),
+                            isGameOver = false,
+                            soundEnabled = settings.soundEnabled,
+                            hapticsEnabled = settings.hapticsEnabled,
+                            hapticIntensity = settings.hapticIntensity
+                        )
                         feedbackText = "Your turn—finish the combination!"
                     }
                 }
 
                 PuzzleMoveVerdict.WRONG -> {
                     madeMistake = true
-                    app.soundPlayer.play(ChessSound.ILLEGAL, settings.soundEnabled, settings.hapticsEnabled)
-                    if (settings.hapticsEnabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    app.soundPlayer.play(
+                        sound = ChessSound.ILLEGAL,
+                        soundEnabled = settings.soundEnabled,
+                        hapticsEnabled = settings.hapticsEnabled,
+                        hapticIntensity = settings.hapticIntensity
+                    )
                     feedbackText = "Not quite! Look for a forcing check, capture, or threat. Tap Hint if stuck."
                 }
             }
@@ -255,6 +303,7 @@ fun PuzzleSolveScreen(
                 showLegalMoves = settings.showLegalMoves,
                 autoQueen = false,
                 hapticsEnabled = settings.hapticsEnabled,
+                hapticIntensity = settings.hapticIntensity,
                 showMoveTrails = settings.showMoveTrails,
                 cornerRadius = 0.dp,
                 lastMoveFrom = lastMove?.from,

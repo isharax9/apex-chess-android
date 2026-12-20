@@ -10,6 +10,7 @@ import com.apexchess.app.core.chess.FenCodec
 import com.apexchess.app.core.chess.MoveGenerator
 import com.apexchess.app.core.chess.OpeningEntry
 import com.apexchess.app.core.chess.PgnCodec
+import com.apexchess.app.core.chess.PieceType
 import com.apexchess.app.core.chess.SanFormatter
 import com.apexchess.app.core.engine.EngineLine
 import com.apexchess.app.core.engine.EngineScore
@@ -96,8 +97,11 @@ class AnalysisViewModel(
         val prefixMoves = s.moves.subList(0, s.currentPly)
         val prefixSans = s.sanMoves.subList(0, s.currentPly)
 
-        val san = SanFormatter.toSan(s.currentBoard, move)
-        val after = MoveGenerator.applyMove(s.currentBoard, move)
+        val boardBefore = s.currentBoard
+        val movingPiece = boardBefore.pieceAt(move.from)?.type ?: PieceType.PAWN
+        val san = SanFormatter.toSan(boardBefore, move)
+        val after = MoveGenerator.applyMove(boardBefore, move)
+        val outcome = MoveGenerator.evaluateOutcome(after)
         val newMoves = prefixMoves + move
         val opening = if (s.startFen == BoardState.START_FEN) {
             app.openingBook.identifyOpening(newMoves.map { it.toUci() })
@@ -112,6 +116,18 @@ class AnalysisViewModel(
                 opening = opening ?: it.opening,
                 lines = emptyList(),
                 statusMessage = null
+            )
+        }
+        viewModelScope.launch {
+            val prefs = app.settingsRepository.settings.first()
+            app.soundPlayer.playMove(
+                pieceType = movingPiece,
+                move = move,
+                isCheck = MoveGenerator.isInCheck(after),
+                isGameOver = outcome.isOver,
+                soundEnabled = prefs.soundEnabled,
+                hapticsEnabled = prefs.hapticsEnabled,
+                hapticIntensity = prefs.hapticIntensity
             )
         }
         restartAnalysis()

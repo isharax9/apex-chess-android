@@ -986,6 +986,8 @@ private fun RetryMistakesView(
             palette = settings.boardPalette,
             showCoordinates = settings.showCoordinates,
             showLegalMoves = settings.showLegalMoves,
+            hapticsEnabled = settings.hapticsEnabled,
+            hapticIntensity = settings.hapticIntensity,
             showMoveTrails = settings.showMoveTrails,
             arrows = uiState.activeArrows,
             onMoveSelected = onSubmitDrillMove,

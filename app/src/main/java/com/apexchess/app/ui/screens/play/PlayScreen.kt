@@ -3,7 +3,6 @@ package com.apexchess.app.ui.screens.play
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -56,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +65,7 @@ import com.apexchess.app.core.chess.PieceColor
 import com.apexchess.app.data.preferences.AppSettings
 import com.apexchess.app.domain.coach.HintLevel
 import com.apexchess.app.ui.audio.CoachVoiceOption
+import com.apexchess.app.ui.audio.TtsEngineOption
 import com.apexchess.app.ui.components.ApexBrandMark
 import com.apexchess.app.ui.components.BotPortraitAvatar
 import com.apexchess.app.ui.components.ChessBoardCanvas
@@ -96,8 +95,10 @@ fun PlayScreen(
     settings: AppSettings,
     userAvatarPath: String = "",
     userInitials: String = "ME",
+    availableEngines: List<TtsEngineOption> = emptyList(),
+    activeEngineLabel: String = "Phone Built-in TTS",
     availableVoices: List<CoachVoiceOption> = emptyList(),
-    onTestVoice: (voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _ -> },
+    onTestVoice: (enginePackage: String, voiceName: String, rate: Float, pitch: Float) -> Unit = { _, _, _, _ -> },
     onMove: (ChessMove) -> Unit,
     onHint: () -> Unit,
     onTakeBack: () -> Unit,
@@ -119,7 +120,6 @@ fun PlayScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val view = LocalView.current
 
     var showOptionsSheet by remember { mutableStateOf(false) }
     var showCoachSettingsSheet by remember { mutableStateOf(false) }
@@ -130,19 +130,6 @@ fun PlayScreen(
     val showHorizontalCoachEval = isCoachMode && settings.coachEvalBar
     val topColor = if (uiState.flipped) PieceColor.WHITE else PieceColor.BLACK
     val bottomColor = topColor.opposite
-
-    // Tactile view-level haptics on move completion (distinct normal vs capture/check pulse)
-    LaunchedEffect(uiState.moves.size) {
-        if (!settings.hapticsEnabled || uiState.moves.isEmpty()) return@LaunchedEffect
-        val latest = uiState.moves.last()
-        val isCheck = MoveGenerator.isInCheck(uiState.liveBoard)
-        val constant = if (latest.isCapture || isCheck || uiState.outcome.isOver) {
-            HapticFeedbackConstants.LONG_PRESS
-        } else {
-            HapticFeedbackConstants.CLOCK_TICK
-        }
-        view.performHapticFeedback(constant)
-    }
 
     Column(
         modifier = Modifier
@@ -370,6 +357,7 @@ fun PlayScreen(
                         showLegalMoves = if (isCoachMode) settings.coachTeachLegalMoves else settings.showLegalMoves,
                         autoQueen = settings.autoQueen,
                         hapticsEnabled = settings.hapticsEnabled,
+                        hapticIntensity = settings.hapticIntensity,
                         showMoveTrails = settings.showMoveTrails,
                         cornerRadius = 0.dp,
                         lastMoveFrom = uiState.lastMoveShown?.from,
@@ -477,6 +465,8 @@ fun PlayScreen(
     if (showCoachSettingsSheet) {
         CoachSettingsBottomSheet(
             settings = settings,
+            availableEngines = availableEngines,
+            activeEngineLabel = activeEngineLabel,
             availableVoices = availableVoices,
             onTestVoice = onTestVoice,
             onSave = onUpdateSettings,
